@@ -60,18 +60,18 @@ jobs:
             # Reviewed 0.4.1 -> 0.5.0 bridge. Refuse different inputs or conflict sets.
             if [[ "$tip" == 713377f366771e3e4730e6acd1bc290e0ebc6d6e && "$base" == e69e85269c064c6c9c49a8b06ae78c06e79c4a63 && "$rc" == 1 ]]; then
               cat > "$RUNNER_TEMP/known" <<'LIST'
-              d6865a8e168f25669b4f6dac02a392806fb777f8 components/artifacts/download.ts
-              8dfe202d4e4c9832b51b20aa5afb42e620e03041 components/notes-import.tsx
-              d75b3d82802d06daa1e7704d342c27ab839a48fa src/store/chats.ts
-              6413026d1e07e75da16c87654a7be86f0258a0f6 src/store/graph-format.ts
-              efa11c7178b1dba7ee9ca674374aef9b7ff03c51 src/store/graph.ts
-              0eb5b69f36f079c6e1583d23b5c09c444363ce09 src/store/jobs.ts
-              d70c8a2eae3e8a6f450fc09eaf7e61efdf164212 src/store/prompt-overrides.ts
-              a305f47ea8c98dd20d22bfc5a537753d31167cc5 src/store/render-settings.ts
-              1a6ecdf6dada1e197010507a96921733fe10cff2 src/store/settings.ts
-              89918c9e937e28734e7bb4fe2c9de6723b0a6402 tests/custom-provider-boundaries.test.ts
-              cfd8db5358b1b6bef3f681bb993ca044e95d308a tests/helpers/custom-provider-crash.ts
-              LIST
+          d6865a8e168f25669b4f6dac02a392806fb777f8 components/artifacts/download.ts
+          8dfe202d4e4c9832b51b20aa5afb42e620e03041 components/notes-import.tsx
+          d75b3d82802d06daa1e7704d342c27ab839a48fa src/store/chats.ts
+          6413026d1e07e75da16c87654a7be86f0258a0f6 src/store/graph-format.ts
+          efa11c7178b1dba7ee9ca674374aef9b7ff03c51 src/store/graph.ts
+          0eb5b69f36f079c6e1583d23b5c09c444363ce09 src/store/jobs.ts
+          d70c8a2eae3e8a6f450fc09eaf7e61efdf164212 src/store/prompt-overrides.ts
+          a305f47ea8c98dd20d22bfc5a537753d31167cc5 src/store/render-settings.ts
+          1a6ecdf6dada1e197010507a96921733fe10cff2 src/store/settings.ts
+          89918c9e937e28734e7bb4fe2c9de6723b0a6402 tests/custom-provider-boundaries.test.ts
+          cfd8db5358b1b6bef3f681bb993ca044e95d308a tests/helpers/custom-provider-crash.ts
+          LIST
               if diff -q <(cut -d' ' -f2 "$RUNNER_TEMP/known") "$dest.conflicts" && git ls-tree -r HEAD -- $(cut -d' ' -f2 "$RUNNER_TEMP/known") | awk '{print $3,$4}' | diff -q - "$RUNNER_TEMP/known"; then
                 export GIT_INDEX_FILE="$RUNNER_TEMP/trial.index"
                 git read-tree "$(head -1 "$dest.merge")"
