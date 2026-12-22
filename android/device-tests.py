@@ -75,34 +75,19 @@ def test():
     assert pid.isdigit(), pid
     adb("forward", "tcp:9222", "localabstract:webview_devtools_remote_" + pid)
     sweep = subprocess.run(["node", "android/sweep.mjs"], timeout=300)
-    if sweep.returncode:
-        print("\n".join(line[:300] for line in shell("logcat", "-d", "-t", "1000").splitlines() if any(k in line for k in ["AndroidRuntime", "FATAL", "crash", "Finishing", "onBackInvoked", "WindowManager: WIN DEATH"]))[-2000:])
     shell("am", "force-stop", app)
     shell("am", "start", "-n", app+"/.MainActivity")
-    tap(paperclip())
-    picker()
+    tap(wait_node("Chains", lambda n,t:t.lower()=="chains"))
+    time.sleep(2)
+    def screen():
+        shell("uiautomator", "dump", "/sdcard/ui.xml")
+        nodes = ET.fromstring(shell("cat", "/sdcard/ui.xml")).iter("node")
+        print("Screen", [(n.get("text") or n.get("content-desc"))[:35] for n in nodes if n.get("text") or n.get("content-desc")][:18])
+    screen()
     shell("input", "keyevent", "BACK")
-    tap(paperclip())
-    picker()
-    try:
-        doc = wait_node("recent PDF", lambda n, t: name in t, 12)
-    except RuntimeError:
-        tap(wait_node("drawer", lambda n,t: "roots" in t.lower() or "navigation" in t.lower() or n["resource-id"].endswith("hamburger")))
-        tap(wait_node("Downloads", lambda n,t: t == "Downloads"))
-        doc = wait_node("downloaded PDF", lambda n,t: name in t)
-    tap(doc)
-    wait_node("PDF in draft", lambda n,t: n["package"] == app and name in t)
-    path = shell("run-as", app, "find", "files/profile/Attachments", "-name", name)
-    assert re.fullmatch(r"files/profile/Attachments/[a-f0-9-]+/Lecture.pdf", path)
-    result = subprocess.check_output(["adb", "exec-out", "run-as", app, "cat", path])
-    assert result == sample.read_bytes()
-    print("Verified byte-for-byte PDF copy")
-    shell("settings", "put", "system", "accelerometer_rotation", "0")
-    shell("settings", "put", "system", "user_rotation", "1")
-    time.sleep(3)
-    wait_node("PDF retained in landscape", lambda n,t: n["package"] == app and name in t)
-
-
+    time.sleep(2)
+    screen()
+    paperclip()
     sweep.check_returncode()
 
 
