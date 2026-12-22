@@ -64,11 +64,6 @@ def test():
         shell("settings", "put", "global", setting, "0")
     adb("reverse", "tcp:"+port, "tcp:"+port)
     adb("install", "-r", str(work/"ui/app/build/outputs/apk/debug/app-debug.apk"), timeout=120)
-    name = "Lecture.pdf"
-    remote = "/sdcard/Download/" + name
-    sample = Path("tests/fixtures/sample-3page.pdf")
-    adb("push", str(sample), remote)
-    shell("am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE", "-d", "file://"+remote)
     shell("am", "start", "-n", app+"/.MainActivity")
     time.sleep(12)
     pid = shell("pidof", app)
