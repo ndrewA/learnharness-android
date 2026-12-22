@@ -81,7 +81,11 @@ def test():
         tap(wait_node("drawer", lambda n,t: "roots" in t.lower() or "navigation" in t.lower() or n["resource-id"].endswith("hamburger")))
         tap(wait_node("Downloads", lambda n,t: t == "Downloads"))
         doc = wait_node("downloaded PDF", lambda n,t: name in t)
-    tap(doc)
+    # A tap on the thumbnail can open a preview. Use Android's selection mode.
+    left, top, right, bottom = map(int, re.findall(r"-?\d+", doc["bounds"]))
+    x, y = str((left + right)//2), str((top + bottom)//2)
+    shell("input", "swipe", x, y, x, y, "750")
+    tap(wait_node("confirm PDF", lambda n,t: "documentsui" in n["package"] and t.lower() in ("open", "select", "done")))
     wait_node("PDF in draft", lambda n,t: n["package"] == app and name in t)
     path = shell("run-as", app, "find", "files/profile/Attachments", "-name", name)
     assert re.fullmatch(r"files/profile/Attachments/[a-f0-9-]+/Lecture.pdf", path)
@@ -121,4 +125,5 @@ try:
     test()
 finally:
     proc.terminate()
-    proc.wait(timeout=10)
+    try: proc.wait(timeout=10)
+    except subprocess.TimeoutExpired: proc.kill()

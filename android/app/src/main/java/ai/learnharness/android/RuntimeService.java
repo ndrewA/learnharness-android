@@ -14,7 +14,7 @@ import org.json.*;
 
 public class RuntimeService extends Service {
     static volatile String origin, token, failure;
-    static volatile boolean ready;
+    static volatile boolean ready, unpacking;
     private static volatile boolean activityVisible;
     private static volatile RuntimeService instance;
     private Process process;
@@ -88,7 +88,9 @@ public class RuntimeService extends Service {
 
     private void startRuntime() {
         try {
-            File server = installServer();
+            File server;
+            try { server = installServer(); }
+            finally { unpacking = false; }
             File profile = new File(getFilesDir(), "profile");
             if (!profile.isDirectory() && !profile.mkdirs()) throw new IOException("Cannot create learning storage");
             byte[] random = new byte[32];
@@ -160,6 +162,7 @@ public class RuntimeService extends Service {
         File root = new File(getFilesDir(), "runtime");
         File target = new File(root, id);
         if (RuntimeFiles.isInstalled(target)) return target;
+        unpacking = true;
         if (target.exists()) deleteTree(target);
         File staging = new File(root, "installing");
         deleteTree(staging);

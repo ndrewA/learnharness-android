@@ -44,7 +44,7 @@ public class MainActivity extends Activity {
         });
         setContentView(root);
         status = new TextView(this);
-        status.setText("Starting LearnHarness…\n\nThe first launch unpacks the app on your phone.");
+        status.setText("Starting LearnHarness…");
         status.setTextColor(Color.rgb(230, 230, 230));
         status.setGravity(Gravity.CENTER);
         status.setPadding(32, 32, 32, 32);
@@ -87,7 +87,13 @@ public class MainActivity extends Activity {
         } else if (RuntimeService.ready && !loaded) {
             loaded = true;
             openApp();
-        } else handler.postDelayed(this::awaitRuntime, 250);
+        } else {
+            String message = RuntimeService.unpacking
+                    ? "Unpacking LearnHarness…\n\nThis may take a moment after installation or an update."
+                    : "Starting LearnHarness…";
+            if (!message.contentEquals(status.getText())) status.setText(message);
+            handler.postDelayed(this::awaitRuntime, 250);
+        }
     }
 
     private boolean local(Uri uri) {
