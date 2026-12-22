@@ -44,7 +44,7 @@ public class MainActivity extends Activity {
         });
         setContentView(root);
         status = new TextView(this);
-        status.setText("Starting LearnHarness…\n\nThe first launch unpacks the app on your phone.");
+        status.setText("Starting LearnHarness…");
         status.setTextColor(Color.rgb(230, 230, 230));
         status.setGravity(Gravity.CENTER);
         status.setPadding(32, 32, 32, 32);
@@ -53,7 +53,7 @@ public class MainActivity extends Activity {
         handler.post(this::awaitRuntime);
         getOnBackInvokedDispatcher().registerOnBackInvokedCallback(0, () -> {
             if (web == null) { moveTaskToBack(true); return; }
-            web.evaluateJavascript("(() => { const layer = [...document.querySelectorAll('[data-lh-menu], [role=dialog], [role=menu], [data-testid=chain-table-overlay]')].filter(e=>e.getBoundingClientRect().width>0).at(-1); if(layer) { if(layer.matches('[data-testid=chain-table-overlay]')) { const close=layer.querySelector('[aria-label=\"Close chains\"]'); if(close){close.click();return true;} } layer.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true})); return true; } const chains=document.querySelector('[aria-label=\"Close chains\"]'); if(chains?.getBoundingClientRect().width) { chains.click(); return true; } const sidebar = document.querySelector('.lh-sidebar'); if(sidebar?.getAttribute('aria-hidden') === 'false') { sidebar.querySelector('[aria-label=\"Close sidebar\"]')?.click(); return true; } return false; })()", consumed -> {
+            web.evaluateJavascript("(() => { const layer = [...document.querySelectorAll('[data-lh-menu], [role=dialog], [role=menu], [data-testid=chain-table-overlay]')].filter(e=>e.getBoundingClientRect().width>0).at(-1); if(layer) { layer.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true})); return true; } const sidebar = document.querySelector('.lh-sidebar'); if(sidebar?.getAttribute('aria-hidden') === 'false') { sidebar.querySelector('[aria-label=\"Close sidebar\"]')?.click(); return true; } return false; })()", consumed -> {
                 if (!"true".equals(consumed)) { if (web.canGoBack()) web.goBack(); else moveTaskToBack(true); }
             });
         });
@@ -87,7 +87,13 @@ public class MainActivity extends Activity {
         } else if (RuntimeService.ready && !loaded) {
             loaded = true;
             openApp();
-        } else handler.postDelayed(this::awaitRuntime, 250);
+        } else {
+            String message = RuntimeService.unpacking
+                    ? "Unpacking LearnHarness…\n\nThis may take a moment after installation or an update."
+                    : "Starting LearnHarness…";
+            if (!message.contentEquals(status.getText())) status.setText(message);
+            handler.postDelayed(this::awaitRuntime, 250);
+        }
     }
 
     private boolean local(Uri uri) {
@@ -126,6 +132,9 @@ public class MainActivity extends Activity {
             }
             @Override public void onPageFinished(WebView view, String url) {
                 if (!local(Uri.parse(url))) return;
+                // The scale animation can crash older Android WebView renderers while
+                // the provider list paints. Keep the dialog and all its controls intact.
+                view.evaluateJavascript("(() => { if (!document.getElementById('lh-settings-stable')) { const style=document.createElement('style'); style.id='lh-settings-stable'; style.textContent='.lh-settings-dialog { animation: none !important; }'; document.head.appendChild(style); } })()", null);
                 status.setVisibility(View.GONE);
                 // The message port is delivered only to the app's main frame, never demo iframes.
                 if (exportPort != null) exportPort.close();
