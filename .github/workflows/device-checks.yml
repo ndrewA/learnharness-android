@@ -7,12 +7,11 @@ permissions:
   actions: read
 jobs:
   emulator:
-    name: Android ${{ matrix.api }} Settings ${{ matrix.mode }}
+    name: Android ${{ matrix.api }} Settings
     strategy:
       fail-fast: false
       matrix:
         api: [33, 35]
-        mode: [software, hidden]
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     permissions:
@@ -35,11 +34,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           for attempt in {1..36}; do
-            if gh run download 51010525119 -R "$GITHUB_REPOSITORY" -n unsigned-android -D input; then break; fi
+            if gh run download 51025648395 -R "$GITHUB_REPOSITORY" -n unsigned-android -D input; then break; fi
             sleep 30
           done
           unzip -p input/app-release-unsigned.apk assets/server.zip > "$RUNNER_TEMP/server.zip"
-      - name: Exercise Android Files and WebView in an isolated debug build
+      - name: Exercise Android Settings in an isolated debug build
         run: |
           set -eu
           export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
@@ -58,5 +57,5 @@ jobs:
           emulator -avd lh -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -memory 3072 > "$RUNNER_TEMP/avd.log" 2>&1 &
           pid=$!
           trap 'kill "$pid" || true' EXIT
-          MODE=${{ matrix.mode }} python3 android/device-tests.py || { tail -25 "$RUNNER_TEMP/avd.log"; exit 1; }
+          python3 android/device-tests.py || { tail -25 "$RUNNER_TEMP/avd.log"; exit 1; }
 

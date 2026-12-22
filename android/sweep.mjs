@@ -67,14 +67,15 @@ async function check(label,test){
 const back=()=>execFileSync("adb",["shell","input","keyevent","BACK"]);
 console.log("Android WebView",await js("[navigator.userAgent,innerWidth,innerHeight]"));
 console.log("Home",await js("document.body.innerText.slice(0,320)"));
-const tests={cold:"",reload:""};
+const tests=["cold","reload"];
 let successes=0;
-for(const [name,css] of Object.entries(tests)){
+for(const name of tests){
  try{
  await wait(q('[data-testid=attach-files][aria-disabled=false]'));
  await sleep(1800);
- await js("document.head.appendChild(document.createElement('style')).textContent="+JSON.stringify(css));
- console.log("Trial",name,await js("[performance.timeOrigin,!!document.querySelector('#lh-settings-stable')]"));
+
+ const start=await js("performance.timeOrigin");
+ console.log("Trial",name,start);
  for(let i=1;i<=3;i++){
  if(i===1||await js("document.querySelector('.lh-sidebar').getAttribute('aria-hidden')==='true'"))await tap('[aria-label="Open sidebar"]');
  await sleep(800);
@@ -96,6 +97,8 @@ for(const [name,css] of Object.entries(tests)){
  }
  await tap(tid("settings-close"));await wait("!"+q(tid("settings-dialog")));
  }
+ if(await js("performance.timeOrigin")!==start)throw Error("unexpected WebView reload");
+ await wait(q('[data-testid=attach-files][aria-disabled=false]')+".getBoundingClientRect().width>0 && getComputedStyle("+q('[data-testid=attach-files]')+").visibility==='visible'");
  console.log("PASS three cycles",name);successes++;
  }catch(err){console.log("PROBE",name,err.message.slice(0,100),await js("performance.timeOrigin").catch(()=>0))}
  try{await js("setTimeout(()=>location.reload(),100);true")}catch{}

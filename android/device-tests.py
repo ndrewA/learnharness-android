@@ -97,10 +97,6 @@ assert line in source.read_text()
 source.write_text(source.read_text().replace(line, f'origin = "http://127.0.0.1:{port}"; token = "{token}"; ready = true;'))
 activity = source.with_name("MainActivity.java")
 activity.write_text(activity.read_text().replace("setWebContentsDebuggingEnabled(false)", "setWebContentsDebuggingEnabled(true)"))
-if os.environ["MODE"] == "software":
-    activity.write_text(activity.read_text().replace("web = new WebView(this);", "web = new WebView(this); web.setLayerType(View.LAYER_TYPE_SOFTWARE, null);"))
-else:
-    activity.write_text(activity.read_text().replace("style.textContent='", "style.textContent='body:has(.lh-settings-dialog)>*:not([data-interaction-layer]){visibility:hidden!important}"))
 for attempt in range(3):
     if subprocess.run(["./gradlew", "assembleDebug"], cwd=work/"ui").returncode == 0:
         break

@@ -134,7 +134,7 @@ public class MainActivity extends Activity {
                 if (!local(Uri.parse(url))) return;
                 // Isolate Settings from the background in Android WebView while
                 // the provider list paints. Keep the dialog and all its controls intact.
-                view.evaluateJavascript("(() => { if (!document.getElementById('lh-settings-stable')) { const style=document.createElement('style'); style.id='lh-settings-stable'; style.textContent='.lh-settings-dialog{contain:strict;transform:translateZ(0);animation:none!important}.lh-settings-content{contain:paint}[data-testid=settings-backdrop]{background:var(--background)!important}.lh-settings-dialog,.lh-settings-dialog *{font-family:sans-serif!important;transition:none!important;box-shadow:none!important}'; document.head.appendChild(style); } })()", null);
+                view.evaluateJavascript("(() => { if (!document.getElementById('lh-settings-stable')) { const style=document.createElement('style'); style.id='lh-settings-stable'; style.textContent='body:has(.lh-settings-dialog)>*:not([data-interaction-layer]){visibility:hidden!important}.lh-settings-dialog{contain:strict;transform:translateZ(0);animation:none!important}.lh-settings-content{contain:paint}[data-testid=settings-backdrop]{background:var(--background)!important}.lh-settings-dialog,.lh-settings-dialog *{font-family:sans-serif!important;transition:none!important;box-shadow:none!important}'; document.head.appendChild(style); } })()", null);
                 status.setVisibility(View.GONE);
                 // The message port is delivered only to the app's main frame, never demo iframes.
                 if (exportPort != null) exportPort.close();
