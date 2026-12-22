@@ -42,6 +42,13 @@ export function attachmentPopupPlacement(button: { left: number; right: number }
 	};
 }
 
+type PickerWindow = Window & { lhAndroidPickFiles?: () => Promise<string[]> };
+function subscribePicker(update: () => void) {
+	window.addEventListener("lh:android-ready", update);
+	return () => window.removeEventListener("lh:android-ready", update);
+}
+function getPicker() { return (window as PickerWindow).lhAndroidPickFiles; }
+
 const noSubscribe = () => () => {};
 /** The bridge is fixed for the window's life; the server render is always
  *  the browser case, so hydration never mismatches. */
@@ -76,7 +83,7 @@ function AttachmentPopup({ anchorRef, rootRef, open, close, children }: {
  * The attach button (issue #285): the picker's twin of a file drop — files
  * stay where they are and only their quoted paths enter the draft, at the
  * caret of `editorRef` (a PathInput root). Any file type; the agent reads
- * what it can. Desktop only: a browser File has no local path, so there the
+ * what it can. Android copies the selection into private storage. A browser File has no local path, so there the
  * button explains instead (the drop zone's notice). The separate native
  * folder choice returns the directory itself, including an empty directory.
  * aria-disabled, not disabled, so the tooltip still shows.
@@ -85,6 +92,8 @@ export function AttachFilesButton({ editorRef }: { editorRef: React.RefObject<HT
 	const controller = useOptionalInteractionLayers();
 	const pickerRef = useRef<HTMLInputElement>(null);
 	const desktop = useDesktopPaths();
+	const pick = useSyncExternalStore(subscribePicker, getPicker, () => undefined);
+	const [busy, setBusy] = useState(false);
 	const buttonRef = useRef<HTMLButtonElement>(null);
 	const popupRef = useRef<HTMLDivElement>(null);
 	const choosingFolder = useRef(false);
@@ -124,6 +133,20 @@ export function AttachFilesButton({ editorRef }: { editorRef: React.RefObject<HT
 		document.addEventListener("pointerdown", dismissOutside);
 		return () => document.removeEventListener("pointerdown", dismissOutside);
 	}, [open, notice, controller]);
+	const chooseAndroid = async () => {
+		const editor = editorRef.current;
+		if (!pick || busy || !editor) return;
+		setNotice("");
+		setBusy(true);
+		try {
+			const paths = await pick();
+			if (paths.length && editor.isConnected && editor === editorRef.current) {
+				editor.dispatchEvent(new CustomEvent(INSERT_FILE_PATHS_EVENT, { detail: paths }));
+			}
+		} catch (error) {
+			setNotice(error instanceof Error ? error.message : "Could not attach files.");
+		} finally { setBusy(false); }
+	};
 	const chooseFolder = async () => {
 		if (choosingFolder.current) return;
 		const editor = editorRef.current;
@@ -156,16 +179,16 @@ export function AttachFilesButton({ editorRef }: { editorRef: React.RefObject<HT
 					e.currentTarget.value = ""; // allow re-picking the same file
 				}}
 			/>
-			<Hint label={desktop ? "Attach files or a folder" : BROWSER_NOTICE}>
+			<Hint label={pick ? "Attach files" : desktop ? "Attach files or a folder" : BROWSER_NOTICE}>
 				<button
 					ref={buttonRef}
 					type="button"
 					aria-label="Attach files"
-					aria-disabled={!desktop}
-					aria-haspopup="menu"
-					aria-expanded={open}
+					aria-disabled={busy || (!desktop && !pick)}
+					aria-haspopup={desktop ? "menu" : undefined}
+					aria-expanded={desktop ? open : undefined}
 					data-testid="attach-files"
-					onClick={() => { if (desktop) { setNotice(""); setOpen(!open); } }}
+					onClick={() => { if (pick) void chooseAndroid(); else if (desktop) { setNotice(""); setOpen(!open); } }}
 					className="flex size-10 shrink-0 items-center justify-center rounded-[10px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground aria-disabled:cursor-default aria-disabled:opacity-40 aria-disabled:hover:bg-transparent aria-disabled:hover:text-muted-foreground"
 				>
 					<PaperclipIcon className="size-4" />

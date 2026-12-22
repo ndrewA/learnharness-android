@@ -64,6 +64,9 @@ def main():
                 if route == "/api/settings":
                     json.loads(body)
                 print(f"Android payload served {route}: {status}")
+            subprocess.run(["node", str(Path(__file__).with_name("smoke-mobile.mjs"))],
+                           env={**os.environ, "LH_TEST_PORT": str(port), "LH_TEST_COOKIE": token},
+                           check=True, timeout=110)
         finally:
             proc.terminate()
             try:

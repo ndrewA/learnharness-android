@@ -139,6 +139,10 @@ public class MainActivity extends Activity {
                                 return;
                             }
                             JSONObject payload = new JSONObject(message.getData());
+                            if ("pick-files".equals(payload.optString("action"))) {
+                                chooseAttachments(ports[0]);
+                                return;
+                            }
                             byte[] bytes = payload.has("base64")
                                     ? android.util.Base64.decode(payload.getString("base64"), android.util.Base64.NO_WRAP)
                                     : payload.getString("text").getBytes(java.nio.charset.StandardCharsets.UTF_8);
@@ -147,7 +151,7 @@ public class MainActivity extends Activity {
                     }
                 });
                 String nonce = java.util.UUID.randomUUID().toString();
-                view.evaluateJavascript("window.addEventListener('message', function receive(e) { if(e.data !== " + JSONObject.quote(nonce) + " || !e.ports[0]) return; window.removeEventListener('message', receive); const port=e.ports[0]; window.lhAndroidSaveText=(name,text,mime)=>port.postMessage(JSON.stringify({name,text,mime})); window.lhAndroidSaveBytes=(name,base64,mime)=>port.postMessage(JSON.stringify({name,base64,mime})); });", ignored ->
+                view.evaluateJavascript("window.addEventListener('message', function receive(e) { if(e.data !== " + JSONObject.quote(nonce) + " || !e.ports[0]) return; window.removeEventListener('message', receive); const port=e.ports[0]; let pending; port.onmessage=event=>{const p=pending; if(!p)return; pending=null; const result=JSON.parse(event.data); if(result.error)p.reject(new Error(result.error)); else p.resolve(result.paths);}; window.lhAndroidPickFiles=()=>new Promise((resolve,reject)=>{if(pending)return resolve([]); port.postMessage(JSON.stringify({action:'pick-files'})); pending={resolve,reject};}); window.dispatchEvent(new Event('lh:android-ready')); window.lhAndroidSaveText=(name,text,mime)=>port.postMessage(JSON.stringify({name,text,mime})); window.lhAndroidSaveBytes=(name,base64,mime)=>port.postMessage(JSON.stringify({name,base64,mime})); });", ignored ->
                     view.postWebMessage(new WebMessage(nonce, new WebMessagePort[]{ports[1]}), Uri.parse(RuntimeService.origin)));
             }
             @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
@@ -229,8 +233,72 @@ public class MainActivity extends Activity {
         }
     }
 
+    private WebMessagePort attachmentPort;
+
+    private void chooseAttachments(WebMessagePort channel) {
+        if (channel != exportPort || attachmentPort != null || isDestroyed()) return;
+        attachmentPort = channel;
+        Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+        try { startActivityForResult(picker, 4); }
+        catch (ActivityNotFoundException | SecurityException error) {
+            finishAttachments(null, "Cannot open the Android file picker.");
+        }
+    }
+
+    private void finishAttachments(java.util.List<String> paths, String error) {
+        WebMessagePort channel = attachmentPort;
+        attachmentPort = null;
+        if (channel == null || channel != exportPort || isDestroyed()) return;
+        try {
+            JSONObject reply = new JSONObject().put("paths", paths == null ? new JSONArray() : new JSONArray(paths));
+            if (error != null) reply.put("error", error);
+            channel.postMessage(new WebMessage(reply.toString()));
+        } catch (JSONException | IllegalStateException ignored) { /* Page closed. */ }
+    }
+
+    private String attachmentName(Uri uri) {
+        String column = android.provider.OpenableColumns.DISPLAY_NAME;
+        try (android.database.Cursor cursor = getContentResolver().query(uri, new String[]{column}, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst() && !cursor.isNull(0)) return cursor.getString(0);
+        } catch (RuntimeException ignored) { /* Some providers omit names. */ }
+        return "application/pdf".equals(getContentResolver().getType(uri)) ? "document.pdf" : "document";
+    }
+
+    private void importAttachments(Intent data) {
+        if (attachmentPort == null) return;
+        java.util.Set<Uri> selected = new java.util.LinkedHashSet<>();
+        if (data.getData() != null) selected.add(data.getData());
+        ClipData clip = data.getClipData();
+        if (clip != null) for (int i = 0; i < clip.getItemCount() && selected.size() <= 10; i++)
+            selected.add(clip.getItemAt(i).getUri());
+        if (selected.isEmpty() || selected.size() > 10) {
+            finishAttachments(null, "Select between 1 and 10 files.");
+            return;
+        }
+        new Thread(() -> {
+            try (AttachmentStore store = new AttachmentStore(new File(getFilesDir(), "profile/Attachments"), 100L * 1024 * 1024)) {
+                for (Uri uri : selected) {
+                    if (uri == null || !"content".equals(uri.getScheme())) throw new IOException();
+                    try (InputStream input = getContentResolver().openInputStream(uri)) {
+                        store.add(attachmentName(uri), input);
+                    }
+                }
+                java.util.List<String> paths = store.finish();
+                runOnUiThread(() -> finishAttachments(paths, null));
+            } catch (IOException | RuntimeException error) {
+                runOnUiThread(() -> finishAttachments(null, "Could not copy files. Check storage and select up to 100 MiB total."));
+            }
+        }, "learnharness-attachments").start();
+    }
+
     @Override protected void onActivityResult(int code, int result, Intent data) {
         super.onActivityResult(code, result, data);
+        if (code == 4) {
+            if (result == RESULT_OK && data != null) importAttachments(data);
+            else finishAttachments(null, null);
+            return;
+        }
         if (code == 1 && fileCallback != null) { fileCallback.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data)); fileCallback = null; }
         if (code == exportPickerRequest && code == 3) {
             File staged = exportPath == null ? null : new File(exportPath);
