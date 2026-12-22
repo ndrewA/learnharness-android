@@ -986,7 +986,7 @@ function QuestionDockForm({
 	);
 
 	return (
-		<div ref={rootRef} data-testid="question-dock" data-question-layout={columns ? "columns" : "stacked"} className="relative">
+		<div ref={rootRef} data-testid="question-dock" data-question-layout={columns ? "columns" : "stacked"} className="lh-question-dock relative">
 			{/* ONE subtree for both arrangements (identity is what keeps focus,
 			    the Other caret, scroll positions and an active drag across a
 			    layout switch): only classes and attributes change.

@@ -134,14 +134,20 @@ public class MainActivity extends Activity {
                 ports[0].setWebMessageCallback(new WebMessagePort.WebMessageCallback() {
                     @Override public void onMessage(WebMessagePort port, WebMessage message) {
                         try {
-                            if (message.getData() == null || message.getData().length() > MAX_EXPORT) return;
+                            if (message.getData() == null || message.getData().length() > 4 * ((MAX_EXPORT + 2) / 3) + 4096) {
+                                Toast.makeText(MainActivity.this, "Exports are limited to 25 MB", Toast.LENGTH_LONG).show();
+                                return;
+                            }
                             JSONObject payload = new JSONObject(message.getData());
-                            saveDocument(payload.getString("name"), payload.getString("mime"), payload.getString("text").getBytes(java.nio.charset.StandardCharsets.UTF_8));
-                        } catch (JSONException error) { Toast.makeText(MainActivity.this, "Cannot export this file", Toast.LENGTH_LONG).show(); }
+                            byte[] bytes = payload.has("base64")
+                                    ? android.util.Base64.decode(payload.getString("base64"), android.util.Base64.NO_WRAP)
+                                    : payload.getString("text").getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                            saveDocument(payload.getString("name"), payload.getString("mime"), bytes);
+                        } catch (JSONException | IllegalArgumentException error) { Toast.makeText(MainActivity.this, "Cannot export this file", Toast.LENGTH_LONG).show(); }
                     }
                 });
                 String nonce = java.util.UUID.randomUUID().toString();
-                view.evaluateJavascript("window.addEventListener('message', function receive(e) { if(e.data !== " + JSONObject.quote(nonce) + " || !e.ports[0]) return; window.removeEventListener('message', receive); const port=e.ports[0]; window.lhAndroidSaveText=(name,text,mime)=>port.postMessage(JSON.stringify({name,text,mime})); });", ignored ->
+                view.evaluateJavascript("window.addEventListener('message', function receive(e) { if(e.data !== " + JSONObject.quote(nonce) + " || !e.ports[0]) return; window.removeEventListener('message', receive); const port=e.ports[0]; window.lhAndroidSaveText=(name,text,mime)=>port.postMessage(JSON.stringify({name,text,mime})); window.lhAndroidSaveBytes=(name,base64,mime)=>port.postMessage(JSON.stringify({name,base64,mime})); });", ignored ->
                     view.postWebMessage(new WebMessage(nonce, new WebMessagePort[]{ports[1]}), Uri.parse(RuntimeService.origin)));
             }
             @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {

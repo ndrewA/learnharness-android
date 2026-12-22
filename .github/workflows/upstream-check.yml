@@ -27,7 +27,7 @@ jobs:
           # The Android port imported a snapshot, so supply explicit common trees.
           core=amosblomqvist/learnharness
           port=vyas-devgna/learnharness-android
-          core_base=e69e85269c064c6c9c49a8b06ae78c06e79c4a63
+          core_base=0f4252e283bce5b37b1f91fe8e6f505287e307d5
           port_base=23b7d4c1910b48002e952a443b43ead29962ed37
           tag=$(gh api "repos/$core/releases/latest" --jq .tag_name)
           [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
@@ -58,52 +58,6 @@ jobs:
             echo "$name $ref $base -> $tip : $(wc -l < "$dest.changes") changes, $(wc -l < "$dest.conflicts") conflicts" | tee -a "$GITHUB_STEP_SUMMARY"
             sed 's/^/  conflict: /' "$dest.conflicts"
             printf '%s %s %s %s\n' "$GITHUB_SHA" "$base" "$tip" "$ref" > "$dest.versions"
-            # Reviewed 0.4.1 -> 0.5.0 bridge. Refuse different inputs or conflict sets.
-            if [[ "$tip" == 713377f366771e3e4730e6acd1bc290e0ebc6d6e && "$base" == e69e85269c064c6c9c49a8b06ae78c06e79c4a63 && "$rc" == 1 ]]; then
-              cat > "$RUNNER_TEMP/known" <<'LIST'
-          d6865a8e168f25669b4f6dac02a392806fb777f8 components/artifacts/download.ts
-          8dfe202d4e4c9832b51b20aa5afb42e620e03041 components/notes-import.tsx
-          d75b3d82802d06daa1e7704d342c27ab839a48fa src/store/chats.ts
-          6413026d1e07e75da16c87654a7be86f0258a0f6 src/store/graph-format.ts
-          efa11c7178b1dba7ee9ca674374aef9b7ff03c51 src/store/graph.ts
-          0eb5b69f36f079c6e1583d23b5c09c444363ce09 src/store/jobs.ts
-          d70c8a2eae3e8a6f450fc09eaf7e61efdf164212 src/store/prompt-overrides.ts
-          a305f47ea8c98dd20d22bfc5a537753d31167cc5 src/store/render-settings.ts
-          1a6ecdf6dada1e197010507a96921733fe10cff2 src/store/settings.ts
-          89918c9e937e28734e7bb4fe2c9de6723b0a6402 tests/custom-provider-boundaries.test.ts
-          cfd8db5358b1b6bef3f681bb993ca044e95d308a tests/helpers/custom-provider-crash.ts
-          LIST
-              if diff -q <(cut -d' ' -f2 "$RUNNER_TEMP/known") "$dest.conflicts" && git ls-tree -r HEAD -- $(cut -d' ' -f2 "$RUNNER_TEMP/known") | awk '{print $3,$4}' | diff -q - "$RUNNER_TEMP/known"; then
-                export GIT_INDEX_FILE="$RUNNER_TEMP/trial.index"
-                git read-tree "$(head -1 "$dest.merge")"
-                # Upstream now ships atomic writes and corresponding fault tests.
-                while read -r hash file; do
-                  git show "$tip:$file" > "$RUNNER_TEMP/resolved"
-                  case "$file" in
-                    src/store/graph.ts)
-                      git show "$base:$file" > "$RUNNER_TEMP/ancestor"
-                      git show "HEAD:$file" > "$RUNNER_TEMP/android"
-                      git merge-file --theirs "$RUNNER_TEMP/android" "$RUNNER_TEMP/ancestor" "$RUNNER_TEMP/resolved"
-                      sed '/^import { writeJsonAtomic }/d' "$RUNNER_TEMP/android" > "$RUNNER_TEMP/resolved"
-                      grep -q 'core/graph-validation' "$RUNNER_TEMP/resolved"
-                      grep -q 'writeFileAtomicSync(SOURCES_FILE' "$RUNNER_TEMP/resolved"
-                      ;;
-                    components/artifacts/download.ts)
-                      sed -i '/const blob = new Blob/i\  const save = (window as Window \& { lhAndroidSaveText?: (name: string, text: string, mime: string) => void }).lhAndroidSaveText;\n  if (save \&\& typeof content === "string") { save(name, content, mime); return; }' "$RUNNER_TEMP/resolved"
-                      grep -q 'lhAndroidSaveText' "$RUNNER_TEMP/resolved"
-                      ;;
-                    components/notes-import.tsx)
-                      sed -i 's/relative shrink-0 rounded-xl/relative min-w-0 max-w-full rounded-xl/;s/flex h-7 items-center/flex min-h-12 min-w-0 max-w-full flex-wrap items-center/;s/WaypointsIcon className="size-3"/WaypointsIcon className="size-3 shrink-0"/' "$RUNNER_TEMP/resolved"
-                      ;;
-                  esac
-                  git update-index --add --cacheinfo "100644,$(git hash-object -w "$RUNNER_TEMP/resolved"),$file"
-                done < "$RUNNER_TEMP/known"
-                git write-tree > "$dest.merge"
-                unset GIT_INDEX_FILE
-                rc=0
-                echo "Applied pinned Android 0.5.0 adaptations for testing only" | tee -a "$GITHUB_STEP_SUMMARY"
-              fi
-            fi
             if [[ "$rc" == 0 && "$base" != "$tip" ]]; then
               git diff --binary HEAD "$(head -1 "$dest.merge")" -- . ':!.github' ':!README.md' > "$dest.review.patch"
             fi
@@ -180,9 +134,11 @@ jobs:
           distribution: temurin
           java-version: "17"
       - run: npm ci
+      - run: npm run plugins:setup
       - run: node android/test-vault.cjs
       - run: npm run typecheck
       - run: npm test
+      - run: python3 -B -m unittest discover -s tests/skills -v
       - run: npm run lint
       - run: npm run build
       - run: node scripts/build-server.mjs

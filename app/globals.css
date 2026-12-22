@@ -14,7 +14,8 @@
 	.lh-settings-dialog { height: calc(100dvh - 16px); }
 	.lh-settings-dialog > .flex.min-h-0 { flex-direction: column; }
 	.lh-settings-nav {
-		display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+		max-height: 32dvh; overflow-y: auto;
+		display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
 		width: 100%; border-right: 0; border-bottom: 1px solid var(--border);
 	}
 	.lh-settings-nav button { min-height: 48px; padding: 8px 4px; font-size: 12px; text-align: center; }

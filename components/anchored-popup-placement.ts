@@ -51,7 +51,7 @@ export function computePopupPlacement(rect: AnchorRect, viewport: { width: numbe
 	}
 	if (!freeform) {
 		const width = Math.max(0, Math.min(menuWidth, viewport.width - 2 * EDGE));
-		horizontal[align] = Math.max(EDGE, Math.min(viewport.width - EDGE - width, horizontal[align]));
+		horizontal[align] = Math.max(EDGE, Math.min(viewport.width - EDGE - width, align === "right" ? viewport.width - rect.right : rect.left));
 	}
 	const height = Math.min(contentHeight || maxHeight, maxHeight);
 	const fit = (offset: number) => freeform ? offset : Math.max(edgeY, Math.min(viewport.height - edgeY - height, offset));

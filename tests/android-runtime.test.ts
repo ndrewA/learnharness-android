@@ -27,3 +27,20 @@ test('Android artifact downloads reach the native document picker without creati
         else Reflect.deleteProperty(globalThis, 'window');
     }
 });
+
+test('Android binary export preserves byte boundaries across chunks', () => {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, 'window');
+    let encoded = '';
+    Object.defineProperty(globalThis, 'window', { configurable: true, value: {
+        lhAndroidSaveBytes: (_name: string, bytes: string) => { encoded = bytes; }
+    } });
+    try {
+        const input = new Uint8Array(24577);
+        for (let i = 0; i < input.length; i++) input[i] = i % 256;
+        downloadFile('figure.png', input, 'image/png');
+        assert.deepEqual(Buffer.from(encoded, 'base64'), Buffer.from(input));
+    } finally {
+        if (previous) Object.defineProperty(globalThis, 'window', previous);
+        else Reflect.deleteProperty(globalThis, 'window');
+    }
+});
