@@ -67,31 +67,25 @@ async function check(label,test){
 const back=()=>execFileSync("adb",["shell","input","keyevent","BACK"]);
 console.log("Android WebView",await js("[navigator.userAgent,innerWidth,innerHeight]"));
 console.log("Home",await js("document.body.innerText.slice(0,320)"));
-const tests={
- base:"",
- noicons:"[role=dialog] svg,[role=dialog] img{display:none!important}",
- empty:".lh-settings-content{display:none!important}",
- nav:".lh-settings-nav{display:none!important}",
- nocss:"[role=dialog] *{all:revert!important}",
- typography:"[role=dialog] *{font-family:sans-serif!important}",
- flat:"*{animation:none!important;transition:none!important;backdrop-filter:none!important;filter:none!important;transform:none!important;box-shadow:none!important}",
- noicons2:"[role=dialog] svg,[role=dialog] img{display:none!important}",
- grid:".lh-settings-nav{display:flex!important;flex-direction:column!important}",
- base2:"",
-};
-for(const [name,css] of Object.entries(tests)){
- try{
- await wait(q('[data-testid=attach-files][aria-disabled=false]'));
- await sleep(1300);
- await js("document.head.appendChild(document.createElement('style')).textContent="+JSON.stringify(css));
- console.log("Trial",name,await js("[performance.timeOrigin,!!document.querySelector('#lh-settings-stable')]"));
- await tap('[aria-label="Open sidebar"]');
- await sleep(700);
- await tap(tid('settings-entry'));
- await sleep(2600);
- console.log("PROBE",name,await js("[performance.timeOrigin,!!document.querySelector('[data-testid=settings-dialog]'),document.querySelectorAll('[data-testid^=settings-nav-]').length]"));
- }catch(err){console.log("PROBE",name,err.message.slice(0,100))}
- try{await js("setTimeout(()=>location.reload(),100);true")}catch{}
- await sleep(3800)
+await wait(q('[data-testid=attach-files][aria-disabled=false]'));
+console.log("Initial document",await js("performance.timeOrigin"));
+for(let i=1;i<=3;i++){
+ if(await js("document.querySelector('[data-testid=settings-entry]').getBoundingClientRect().right<=0 || document.querySelector('.lh-sidebar')?.getAttribute('aria-hidden')==='true'"))await tap('[aria-label="Open sidebar"]');
+ await sleep(800);
+ await tap(tid("settings-entry"));
+ await wait(q(tid("settings-dialog")));
+ await sleep(2500);
+ console.log("Settings open",i,await js("[performance.timeOrigin,getComputedStyle(document.querySelector('.lh-settings-dialog')).animationName]"));
+ const sections=await js("Array.from(document.querySelectorAll('[data-testid^=settings-nav-]'),el=>el.dataset.testid)");
+ if(sections.length<8)throw Error("Missing sections");
+ if(i===1) for(const section of sections)await check(section,async()=>{
+  await tap(tid(section));
+  await wait(q(tid(section))+".getAttribute('aria-current')==='true' && "+q(tid("settings-content"))+".innerText.length>5");
+  if(await js(q(tid("settings-error"))+"!==null"))throw Error("settings error");
+  if(section==="settings-nav-general")await wait(q(tid("backup-create")));
+ });
+ await tap(tid("settings-close"));await wait("!"+q(tid("settings-dialog")));
+ console.log("Settings closed",i);
 }
 ws.close();
+if(failed)process.exitCode=1;
