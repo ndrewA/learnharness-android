@@ -77,23 +77,9 @@ def test():
     shell("logcat","-c")
     sweep = subprocess.run(["node", "android/sweep.mjs"], timeout=300)
     def diagnostics():
-        print("\n".join(line[:300] for line in shell("logcat","-d").splitlines() if "crashpad" not in line and any(k in line for k in ["#00","FATAL","crash","CONSOLE","SIGSEGV","lowmemory","renderer","Fatal signal","chromium: [ERROR"]))[-3300:])
+        print("\n".join(line[:300] for line in shell("logcat","-d").splitlines() if "crashpad" not in line and any(k in line for k in ["#00 pc","SIGSEGV","renderer process","Fatal signal","chromium: [ERROR"]))[-3300:])
         shell("logcat","-c")
     diagnostics()
-    shell("am", "force-stop", app)
-    shell("am", "start", "-n", app+"/.MainActivity")
-    tap(wait_node("Chains", lambda n,t:t.lower()=="chains"))
-    time.sleep(2)
-    def screen():
-        shell("uiautomator", "dump", "/sdcard/ui.xml")
-        nodes = ET.fromstring(shell("cat", "/sdcard/ui.xml")).iter("node")
-        print("Screen", [(n.get("text") or n.get("content-desc"))[:35] for n in nodes if n.get("text") or n.get("content-desc")][:18])
-    screen()
-    shell("input", "keyevent", "BACK")
-    time.sleep(2)
-    screen()
-    diagnostics()
-    paperclip()
     sweep.check_returncode()
 
 

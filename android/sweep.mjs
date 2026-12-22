@@ -68,31 +68,27 @@ const back=()=>execFileSync("adb",["shell","input","keyevent","BACK"]);
 console.log("Android WebView",await js("[navigator.userAgent,innerWidth,innerHeight]"));
 console.log("Home",await js("document.body.innerText.slice(0,320)"));
 const tests={
- baseline:"",
- flat:"*{animation:none!important;transition:none!important;backdrop-filter:none!important;filter:none!important;transform:none!important;box-shadow:none!important}",
- nav:".lh-settings-nav{display:flex!important;flex-direction:column!important}",
- content:".lh-settings-content{display:none!important}",
- hide:".lh-settings-dialog{display:none!important}",
- css:"[role=dialog] *{all:revert!important}",
- typography:"[role=dialog] *{font-family:sans-serif!important}",
- icons:"[role=dialog] svg,[role=dialog] img{display:none!important}",
+ base:"",
+ pop:".settings-dialog-pop{animation:none!important}",
+ effects:"[role=dialog], [role=dialog] *{animation:none!important;transition:none!important;backdrop-filter:none!important;filter:none!important;transform:none!important;box-shadow:none!important}",
+ svgs:"[role=dialog] svg{display:none!important}",
+ motion:"*{animation:none!important;transition:none!important}",
  focus:"",
- graph:"canvas{display:none!important}",
- fetch:"",
+ full:"*{animation:none!important;transition:none!important;backdrop-filter:none!important;filter:none!important;transform:none!important;box-shadow:none!important}",
+ pop2:".settings-dialog-pop{animation:none!important}",
+ base2:"",
 };
 for(const [name,css] of Object.entries(tests)){
  try{
- await wait(q(tid("settings-entry")));
- await sleep(900);
+ await wait(q('[data-testid=attach-files][aria-disabled=false]'));
+ await sleep(1800);
  await js("document.head.appendChild(document.createElement('style')).textContent="+JSON.stringify(css));
  if(name==="focus")await js("HTMLElement.prototype.focus=function(){}");
- if(name==="fetch")await js("window.fetch=()=>new Promise(()=>{})");
  await js(q(tid("settings-entry"))+".click()");
- await sleep(2200);
- const exists=await js("Boolean("+q(tid("settings-dialog"))+")");
- console.log("PROBE",name,exists);
- if(exists)await js("location.reload()");
+ await sleep(4300);
+ console.log("PROBE",name,await js("[performance.now(),!!document.querySelector('[data-testid=settings-dialog]'),document.querySelectorAll('[data-testid^=settings-nav-]').length,document.body.innerText.slice(-45)]"));
  }catch(err){console.log("PROBE",name,err.message.slice(0,100))}
- await sleep(2600)
+ try{await js("setTimeout(()=>location.reload(),100);true")}catch{}
+ await sleep(4000)
 }
 ws.close();
