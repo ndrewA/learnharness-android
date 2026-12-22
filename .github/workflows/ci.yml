@@ -33,7 +33,7 @@ jobs:
       - run: npm run lint
 
   android:
-    name: Android debug APK
+    name: Android release APK
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
@@ -59,18 +59,68 @@ jobs:
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
           "$HOME/.cargo/bin/rustup" toolchain install 1.99.1 --profile minimal --target aarch64-linux-android
       - run: python3 android/prepare.py
-      - run: android/gradlew -p android testDebugUnitTest assembleDebug lintDebug
+      - run: android/gradlew -p android testReleaseUnitTest assembleRelease lintRelease
       - name: Verify package identity and native payload
         run: |
-          apk=android/app/build/outputs/apk/debug/app-debug.apk
-          test "$("$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest application-id "$apk")" = "ai.learnharness.android"
-          python3 android/verify_apk.py --application-id ai.learnharness.android "$apk"
+          apk=android/app/build/outputs/apk/release/app-release-unsigned.apk
+          test "$("$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest application-id "$apk")" = "ai.learnharness.android.personal"
+          test "$("$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest debuggable "$apk")" = false
+          python3 android/verify_apk.py --application-id ai.learnharness.android.personal "$apk"
           python3 -m unittest android.tests.test_verify_apk
       - uses: actions/upload-artifact@v7
         with:
-          name: LearnHarness-Android
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: unsigned-android-${{ github.run_attempt }}
+          retention-days: 1
+          if-no-files-found: error
+          path: android/app/build/outputs/apk/release/app-release-unsigned.apk
   
+  sign:
+    name: Verify and sign Android release
+    needs: [quality, android]
+    if: github.repository == 'ndrewA/learnharness-android' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+    steps:
+      - name: Fetch this run's unsigned package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n "unsigned-android-$GITHUB_RUN_ATTEMPT" -D input
+      - name: Sign on a fresh runner without checking out project code
+        id: signer
+        env:
+          KEYSTORE: ${{ secrets.LH_KEYSTORE }}
+          STOREPASS: ${{ secrets.LH_STOREPASS }}
+        run: |
+          set -eu
+          umask 077
+          tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          key="$RUNNER_TEMP/lh.p12"
+          trap 'rm -f "$key"' EXIT
+          if [[ -z "$KEYSTORE" && -z "$STOREPASS" ]]; then
+            echo "::notice::No private key configured. Testing signing only. No signed APK will be uploaded."
+            export STOREPASS=$(openssl rand -hex 32)
+            keytool -genkeypair -alias learnharness -keyalg RSA -keysize 3072 -dname CN=Test -validity 1 -storetype PKCS12 -keystore "$key" -storepass:env STOREPASS
+          else
+            test -n "$KEYSTORE" && test -n "$STOREPASS" || exit 1
+            printf '%s' "$KEYSTORE" | base64 --decode > "$key"
+            echo "publish=yes" >> "$GITHUB_OUTPUT"
+          fi
+          unset KEYSTORE
+          "$tools" sign --ks "$key" --ks-key-alias learnharness --ks-pass env:STOREPASS --out LearnHarness.apk input/app-release-unsigned.apk
+          unset STOREPASS
+          "$tools" verify --verbose --print-certs LearnHarness.apk
+          sha256sum LearnHarness.apk > SHA256SUMS
+      - uses: actions/upload-artifact@v7
+        if: steps.signer.outputs.publish == 'yes'
+        with:
+          name: LearnHarness-signed-${{ github.run_number }}
+          if-no-files-found: error
+          overwrite: true
+          path: |
+            LearnHarness.apk
+            SHA256SUMS
+
   standalone:
     name: Standalone (${{ matrix.platform }})
     strategy:
