@@ -66,7 +66,7 @@ console.log("Android WebView",await js("[navigator.userAgent,innerWidth,innerHei
 console.log("Home",await js("document.body.innerText.slice(0,320)"));
 await check("open settings from clean launch",async()=>{
  await tap('[aria-label="Open sidebar"]');
- await tap(tid("settings-entry"));await wait(q(tid("settings-dialog")));
+ await sleep(1300); await tap(tid("settings-entry"));await wait(q(tid("settings-dialog")));
 });
 const sections=await js("Array.from(document.querySelectorAll('[data-testid^=settings-nav-]'),el=>el.dataset.testid)");
 for(const section of sections)await check(section,async()=>{
@@ -77,3 +77,4 @@ for(const section of sections)await check(section,async()=>{
 });
 await check("Settings closes",async()=>{await tap(tid("settings-close"));await wait("!"+q(tid("settings-dialog")))});
 ws.close();
+if(failed || !sections.length)process.exitCode=1;
