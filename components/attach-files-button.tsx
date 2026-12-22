@@ -2,7 +2,7 @@
 
 import { cloneElement, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactElement, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { PaperclipIcon } from "lucide-react";
+import { LoaderCircleIcon, PaperclipIcon } from "lucide-react";
 import { directoryReferencePath, quoteFilePath } from "@/src/core";
 import { Hint } from "@/components/ui/hint";
 import { INSERT_FILE_PATHS_EVENT } from "@/components/path-input";
@@ -184,6 +184,8 @@ export function AttachFilesButton({ editorRef }: { editorRef: React.RefObject<HT
 					ref={buttonRef}
 					type="button"
 					aria-label="Attach files"
+					aria-busy={busy}
+					style={pick ? { width: 48, height: 48, touchAction: "manipulation" } : undefined}
 					aria-disabled={busy || (!desktop && !pick)}
 					aria-haspopup={desktop ? "menu" : undefined}
 					aria-expanded={desktop ? open : undefined}
@@ -191,7 +193,7 @@ export function AttachFilesButton({ editorRef }: { editorRef: React.RefObject<HT
 					onClick={() => { if (pick) void chooseAndroid(); else if (desktop) { setNotice(""); setOpen(!open); } }}
 					className="flex size-10 shrink-0 items-center justify-center rounded-[10px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground aria-disabled:cursor-default aria-disabled:opacity-40 aria-disabled:hover:bg-transparent aria-disabled:hover:text-muted-foreground"
 				>
-					<PaperclipIcon className="size-4" />
+					{busy ? <LoaderCircleIcon className="size-5 animate-spin" /> : <PaperclipIcon className={pick ? "size-5" : "size-4"} />}
 				</button>
 			</Hint>
 			{(open || notice) && <AttachmentPopup anchorRef={buttonRef} rootRef={popupRef} open={open} close={() => setOpen(false)}><div ref={popupRef} role={open ? "menu" : "status"}

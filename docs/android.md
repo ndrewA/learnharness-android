@@ -70,3 +70,9 @@ The source suite covers the local app capability check, bounded Android demo dia
 Earlier browser sweeps of the original port found no page-wide horizontal overflow on Home at 320, 360, 640, 800 and 1024 CSS pixels; Settings at 320, 360, 640 and 800 pixels; and Chains at 320, 360 and 800 pixels. Samples included an 800×480 short-landscape viewport, but do not cover every app surface, phone, tablet, font scale or Android window mode. TalkBack acceptance, release signing and Android 15 background timeout behavior remain unverified.
 
 An earlier ChatGPT subscription-backed lesson was tested using a user-authorized account connection. This repository does not add API-key billing. Provider access, model availability and account terms remain controlled by each provider.
+
+### Attachments and touch checks
+
+Tap the paperclip to open Android Files. Select up to 10 documents (100 MiB total). Each selection creates private copies under the app profile's Attachments directory. Removing a reference from a draft leaves its copy on the phone for later use. The original files stay unchanged. Allow extra free storage for large PDFs. Sending a prompt can share selected content with the configured provider.
+
+The mobile browser test checks the packaged interface with a simulated picker response. A separate emulator job uses the Android system picker and a debug host connected over adb reverse to the packaged server running on Linux. It uses a sample PDF and no provider credentials. It does not exercise ARM binaries or Samsung-specific firmware.

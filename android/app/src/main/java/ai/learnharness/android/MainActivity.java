@@ -238,6 +238,7 @@ public class MainActivity extends Activity {
     private void chooseAttachments(WebMessagePort channel) {
         if (channel != exportPort || attachmentPort != null || isDestroyed()) return;
         attachmentPort = channel;
+        web.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
         Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                 .setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
         try { startActivityForResult(picker, 4); }
