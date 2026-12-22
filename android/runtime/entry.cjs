@@ -49,6 +49,20 @@ if (require.main === module) {
     const port = Number(process.env.PORT);
     const token = process.env.LH_ANDROID_TOKEN;
     if (!Number.isInteger(port) || port < 1024 || !token || token.length !== 64) throw new Error('Missing Android runtime capability');
+    if (process.env.LH_ANDROID_VAULT === '1') {
+        // Only the Android parent writes this private pipe. Never place key bytes in argv or env.
+        const raw = Buffer.alloc(32);
+        let offset = 0;
+        while (offset < raw.length) {
+            const n = fs.readSync(0, raw, offset, raw.length - offset, null);
+            if (!n) throw new Error('No Android credential key');
+            offset += n;
+        }
+        Object.defineProperty(process, Symbol.for('lh.android.chatgpt.key'), {
+            value: require('node:crypto').createSecretKey(raw),
+        });
+        raw.fill(0);
+    }
     recoverDataRestore(process.env.LH_DATA_DIR);
     const emit = http.Server.prototype.emit;
     http.Server.prototype.emit = function (event, ...args) {

@@ -52,10 +52,29 @@ function validateState(state) {
 
 /** Private, unencrypted JSON outside learning data. No OS credential-store access. */
 function fileStore(file) {
+	const vault = process.env.LH_ANDROID_VAULT === "1";
+	const key = vault && process[Symbol.for("lh.android.chatgpt.key")];
+	if (vault && !key) throw fail("storage");
+	function encode(state) {
+		const plain = JSON.stringify(state);
+		if (!vault) return plain + "\n";
+		const iv = crypto.randomBytes(12);
+		const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
+		const payload = Buffer.concat([cipher.update(plain, "utf8"), cipher.final()]);
+		return "LH1." + Buffer.concat([iv, cipher.getAuthTag(), payload]).toString("base64");
+	}
+	function decode(text) {
+		if (!vault) return JSON.parse(text);
+		if (!text.startsWith("LH1.")) throw fail("storage");
+		const data = Buffer.from(text.slice(4), "base64");
+		const decipher = crypto.createDecipheriv("aes-256-gcm", key, data.subarray(0, 12));
+		decipher.setAuthTag(data.subarray(12, 28));
+		return JSON.parse(Buffer.concat([decipher.update(data.subarray(28)), decipher.final()]).toString("utf8"));
+	}
 	return {
 		async read() {
 			try {
-				return validateState(JSON.parse(await fs.readFile(file, "utf8")));
+				return validateState(decode(await fs.readFile(file, "utf8")));
 			} catch (err) {
 				if (err.code === "ENOENT") return null;
 				throw fail("storage");
@@ -68,7 +87,7 @@ function fileStore(file) {
 			try {
 				await fs.mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
 				handle = await fs.open(temp, "wx", 0o600);
-				await handle.writeFile(`${JSON.stringify(state)}\n`);
+				await handle.writeFile(encode(state));
 				await handle.sync();
 				await handle.close();
 				handle = null;
@@ -157,7 +176,7 @@ function createChatGPT({ store, openExternal, fetch: request = globalThis.fetch,
 			const loaded = await store.read();
 			state = loaded ? validateState(loaded) : null;
 			if (!state) {
-				const first = { version: 1, hostId: `urn:uuid:${crypto.randomUUID()}`, activeId: null, registrations: [] };
+				const first = { ...(process.env.LH_ANDROID_VAULT === "1" ? { allowBackgroundUse: false } : {}), version: 1, hostId: `urn:uuid:${crypto.randomUUID()}`, activeId: null, registrations: [] };
 				await store.write(first);
 				state = first;
 			}

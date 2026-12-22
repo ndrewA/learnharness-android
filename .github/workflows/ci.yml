@@ -28,6 +28,7 @@ jobs:
           node-version: "26"
           cache: npm
       - run: npm ci
+      - run: node android/test-vault.cjs
       - run: npm run typecheck
       - run: npm test
       - run: npm run lint
@@ -69,7 +70,8 @@ jobs:
           python3 -m unittest android.tests.test_verify_apk
       - uses: actions/upload-artifact@v7
         with:
-          name: unsigned-android-${{ github.run_attempt }}
+          name: unsigned-android
+          overwrite: true
           retention-days: 1
           if-no-files-found: error
           path: android/app/build/outputs/apk/release/app-release-unsigned.apk
@@ -85,7 +87,7 @@ jobs:
       - name: Fetch this run's unsigned package
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n "unsigned-android-$GITHUB_RUN_ATTEMPT" -D input
+        run: gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n "unsigned-android" -D input
       - name: Sign on a fresh runner without checking out project code
         id: signer
         env:

@@ -75,6 +75,7 @@ public class RuntimeService extends Service {
     private JSONObject getJson(String path) throws IOException, org.json.JSONException {
         HttpURLConnection connection = (HttpURLConnection) new URL(origin + path).openConnection();
         try {
+            connection.setInstanceFollowRedirects(false);
             connection.setRequestProperty("Cookie", "lh_android=" + token);
             connection.setConnectTimeout(3000);
             connection.setReadTimeout(5000);
@@ -97,7 +98,8 @@ public class RuntimeService extends Service {
             token = hex.toString();
             String demoSocket = "lh-demo-" + token;
             demos = new AndroidDemoRunner(this, demoSocket);
-            int port = 43871; // Keep WebView localStorage at the same origin across restarts.
+            boolean personal = getPackageName().endsWith(".personal");
+            int port = personal ? 43872 : 43871; // Keep WebView localStorage at the same origin across restarts.
             origin = "http://127.0.0.1:" + port;
             String nativeDir = getApplicationInfo().nativeLibraryDir;
             ProcessBuilder builder = new ProcessBuilder(nativeDir + "/libnode.so", "--max-old-space-size=768", new File(server, "entry.cjs").getPath());
@@ -115,16 +117,26 @@ public class RuntimeService extends Service {
             env.put("LH_AUTH_FILE", new File(profile, "auth.json").getPath());
             env.put("NODE_EXTRA_CA_CERTS", new File(server, "cert.pem").getPath());
             env.put("NEXT_TELEMETRY_DISABLED", "1");
-            builder.redirectErrorStream(true).redirectOutput(new File(getCacheDir(), "runtime.log"));
+            if (personal) env.put("LH_ANDROID_VAULT", "1");
+            builder.redirectErrorStream(true).redirectOutput(new File("/dev/null"));
             synchronized (this) {
                 if (stopping) return;
-                process = builder.start();
+                byte[] key = personal ? CredentialKey.load(profile) : null;
+                try {
+                    process = builder.start();
+                    if (key != null) {
+                        try (OutputStream pipe = process.getOutputStream()) { pipe.write(key); }
+                    }
+                } finally {
+                    if (key != null) java.util.Arrays.fill(key, (byte) 0);
+                }
             }
             long deadline = System.currentTimeMillis() + 90000;
             while (!stopping && process.isAlive() && System.currentTimeMillis() < deadline) {
                 HttpURLConnection connection = null;
                 try {
                     connection = (HttpURLConnection) new URL(origin + "/api/settings").openConnection();
+                    connection.setInstanceFollowRedirects(false);
                     connection.setRequestProperty("Cookie", "lh_android=" + token);
                     connection.setConnectTimeout(1000);
                     connection.setReadTimeout(2000);
