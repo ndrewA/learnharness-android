@@ -7,6 +7,8 @@ import os
 from pathlib import PurePosixPath
 import re
 import struct
+import subprocess
+from pathlib import Path
 import zipfile
 
 PAGE_SIZE = 16 * 1024
@@ -43,7 +45,7 @@ def verify_runtime(server_zip: bytes, runtime_id: bytes) -> None:
                 raise ValueError(f"unsafe server path: {entry.filename}")
             if path.parts and path.parts[0] in {"data", "profile"}:
                 raise ValueError("profile data must never be packaged")
-            if path.name in {"auth.json", "credentials.json"} or path.name.startswith(".env"):
+            if path.name in {"auth.json", "credentials.json"} or path.name.endswith("-credentials.json") or path.name.startswith((".env", "chatgpt-key.")):
                 raise ValueError(f"private file must never be packaged: {entry.filename}")
             with archive.open(entry) as file:
                 is_elf = file.read(4) == b"\x7fELF"
@@ -60,7 +62,14 @@ def verify_apk(apk_path: str, application_id: str) -> int:
         required = {"assets/server.zip", "assets/runtime-id.txt"}
         missing = required - names
         if not any(name.startswith("res/drawable-nodpi") and name.endswith("/app_icon.png") for name in names):
-            missing.add("res/drawable-nodpi*/app_icon.png")
+            # Release builds shorten resource names. Resolve the actual launcher
+            # icon via Android's resource table and verify its PNG payload.
+            sdk = Path(os.environ["ANDROID_HOME"])
+            aapt = sorted((sdk / "build-tools").glob("*/aapt2"))[-1]
+            info = subprocess.check_output([str(aapt), "dump", "badging", apk_path], text=True)
+            icons = re.findall(r"(?:application-icon-\d+:|\bicon=)'(res/[^']+)'", info)
+            if not any(icon in names and apk.read(icon).startswith(b"\x89PNG\r\n\x1a\n") for icon in icons):
+                missing.add("valid launcher PNG referenced by the manifest")
         if missing:
             raise ValueError(f"missing APK entries: {', '.join(sorted(missing))}")
         native = sorted(name for name in names if name.startswith("lib/arm64-v8a/") and name.endswith(".so"))
