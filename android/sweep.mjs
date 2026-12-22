@@ -1,20 +1,27 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { execFileSync } from "node:child_process";
+let ws;
+async function connect(){
 const pages = await (await fetch("http://127.0.0.1:9222/json/list")).json();
 const page = pages.find(p=>p.url.startsWith("http://127.0.0.1:33281"));
 if (!page) throw Error("No running WebView");
-const ws = new WebSocket(page.webSocketDebuggerUrl);
+ws = new WebSocket(page.webSocketDebuggerUrl);
 await new Promise((ok,fail)=>{ws.onopen=ok;ws.onerror=fail});
-let id=0;
-const requests = new Map();
+
 ws.onmessage = event => {
  const data=JSON.parse(event.data);
  if(data.id)requests.get(data.id)?.(data);
  if(data.method==="Runtime.exceptionThrown") console.log("WebView exception",data.params.exceptionDetails.text);
 };
+ws.onclose=()=>{for(const resolve of requests.values())resolve({error:{message:"connection closed"}})};
+}
+let id=0;
+const requests = new Map();
+await connect();
 async function call(method, params={}) {
+ if(ws.readyState!==1)await connect();
  const n=++id;
- const result = await new Promise(resolve=>{requests.set(n,resolve);ws.send(JSON.stringify({id:n,method,params}))});
+ const result = await new Promise(resolve=>{const timer=setTimeout(()=>resolve({error:{message:"timeout "+method}}),5000); requests.set(n,v=>{clearTimeout(timer);resolve(v)});ws.send(JSON.stringify({id:n,method,params}))});
  requests.delete(n);
  if(result.error)throw Error(result.error.message);
  return result.result;
@@ -42,7 +49,7 @@ async function tap(s){
  await sleep(550);
 }
 async function navigate(path="/"){
- await call("Page.navigate",{url:"http://127.0.0.1:33281"+path});
+ await js("setTimeout(()=>location.href="+JSON.stringify(path)+",100);true").catch(()=>{});
  await sleep(1500);
  await wait("location.pathname==="+JSON.stringify(path)+" && typeof window.lhAndroidPickFiles==='function'");
 }
@@ -52,7 +59,7 @@ async function check(label,test){
   await test();
   if(await js("document.documentElement.scrollWidth > innerWidth+2"))throw Error("horizontal overflow");
   console.log("PASS",label);
- }catch(e){failed++;console.log("FAIL",label,e.message.slice(0,200),await js("document.body.innerText.slice(0,180)"))}
+ }catch(e){failed++;console.log("FAIL",label,e.message.slice(0,200),await js("document.body.innerText.slice(0,180)").catch(()=>"detached"))}
 }
 const back=()=>execFileSync("adb",["shell","input","keyevent","BACK"]);
 console.log("Android WebView",await js("[navigator.userAgent,innerWidth,innerHeight]"));
@@ -74,12 +81,11 @@ await check("draft and keyboard Back",async()=>{
  await wait(q("[data-file-path-input]")+".innerText.includes('Anatomy')");
 });
 await check("chains and Android Back",async()=>{
- await navigate();
+ await js("document.activeElement.blur()");await sleep(600);
  await tap(tid("open-chain-table"));await wait(q(tid("chain-table-overlay")));
  back();await wait("!"+q(tid("chain-table-overlay")));
 });
 await check("history and search",async()=>{
- await navigate();
  await tap('[aria-label="Open sidebar"]');
  await wait(q(tid("session-row")));
  await tap(tid("session-search"));
@@ -87,8 +93,8 @@ await check("history and search",async()=>{
  await wait("!"+q(tid("session-row")));
 });
 await check("settings drawer",async()=>{
- await navigate();
- await tap('[aria-label="Open sidebar"]');
+ await js("document.activeElement.blur()");await sleep(500);
+ if(await js("document.querySelector('.lh-sidebar')?.getAttribute('aria-hidden')!=='false'"))await tap('[aria-label="Open sidebar"]');
  await tap(tid("settings-entry"));await wait(q(tid("settings-dialog")));
 });
 const sections=await js("Array.from(document.querySelectorAll('[data-testid^=settings-nav-]'),el=>el.dataset.testid)");
@@ -99,12 +105,7 @@ for(const section of sections)await check(section,async()=>{
  if(section==="settings-nav-general")await wait(q(tid("backup-create")));
 });
 await check("Settings closes with Android Back",async()=>{await wait(q(tid("settings-dialog")));back();await wait("!"+q(tid("settings-dialog")))});
-await check("saved lesson and 14-node plan",async()=>{
- await navigate("/chat/chat_mv27rrra_feff23b6");
- await wait(q('[data-testid=plan-block-full] svg[aria-label="Plan diagram"]'));
-});
 await check("encrypted backup, preview, restore into disposable profile",async()=>{
- await navigate();
  await js(`(async()=>{
  let blob;
  for(const operation of ["export","preview","merge"]){
@@ -125,6 +126,9 @@ await check("native export chooser",async()=>{
  if(!view.split("\n").some(l=>l.includes("documentsui")))throw Error("No Files window");
  back();await sleep(700);
 });
-await navigate();
+await check("saved lesson and 14-node plan",async()=>{
+ await navigate("/chat/chat_mv27rrra_feff23b6");
+ await wait(q('[data-testid=plan-block-full] svg[aria-label="Plan diagram"]'));
+});
 ws.close();
 if(failed)process.exitCode=1;
