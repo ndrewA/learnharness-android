@@ -1,8 +1,8 @@
 {
   "nodejs": {
-    "Version": "26.13.0",
-    "Filename": "pool/main/n/nodejs/nodejs_26.13.0_aarch64.deb",
-    "SHA256": "1169a96a37be93d7aa7dcd773334ea4c9c0d0bea9fd100925d29ed7e7cc81320"
+    "Version": "26.15.1",
+    "Filename": "pool/main/n/nodejs/nodejs_26.15.1_aarch64.deb",
+    "SHA256": "bd130fc00e08c570b8e4f0041b884fc949e359ce259981417a954588e27f94c5"
   },
   "libc++": {
     "Version": "30",
@@ -10,19 +10,19 @@
     "SHA256": "53d0b84a7ba7459024257cb94d5b136fe13ef858567f65a8064b35950799f2ca"
   },
   "openssl": {
-    "Version": "1:3.6.5",
-    "Filename": "pool/main/o/openssl/openssl_1:3.6.5_aarch64.deb",
-    "SHA256": "a2fb7856875e63ef6b90442752e05974813372c3ca86d2513a78ea43c67a0f8b"
+    "Version": "1:4.1.1",
+    "Filename": "pool/main/o/openssl/openssl_1:4.1.1_aarch64.deb",
+    "SHA256": "7fc9cc8ce4e8212cabb70d782dbfdebffab1a42a5f9aee15b706be19e51a5368"
   },
   "ca-certificates": {
-    "Version": "1:2026.10.20-1",
-    "Filename": "pool/main/c/ca-certificates/ca-certificates_1:2026.10.20-1_all.deb",
-    "SHA256": "ab8a7fe63293b455c02399ee125eb8a0041e430ccfdf89a5be8317522fdf9107"
+    "Version": "1:2026.12.03",
+    "Filename": "pool/main/c/ca-certificates/ca-certificates_1:2026.12.03_all.deb",
+    "SHA256": "88f0589eed0543064cf74b3c327e5dfe17a83dd00081e285c778872fddce7540"
   },
   "zlib": {
-    "Version": "1.3.2",
-    "Filename": "pool/main/z/zlib/zlib_1.3.2_aarch64.deb",
-    "SHA256": "75e7d0af17fcc3b40004309fdc00a1ddb9ae08346dce5e269902c34ac3966ac9"
+    "Version": "1.4",
+    "Filename": "pool/main/z/zlib/zlib_1.4_aarch64.deb",
+    "SHA256": "e3027565ae50bcd8ba5113c988b589754ae192c9cc3e6afbe3e4ed7c06b2598e"
   },
   "c-ares": {
     "Version": "1.34.9",
@@ -30,24 +30,24 @@
     "SHA256": "623d84855e176f3f2a415d24c0e1d2f529356f4b5439bb3313e6d7ff0da4585c"
   },
   "resolv-conf": {
-    "Version": "1.3",
-    "Filename": "pool/main/r/resolv-conf/resolv-conf_1.3_aarch64.deb",
-    "SHA256": "ab541abac8e0c81709cd7ca4a02bcfa0d60ba1f4bfe7fd6dce4a694a4a9dfffa"
+    "Version": "1.3-1",
+    "Filename": "pool/main/r/resolv-conf/resolv-conf_1.3-1_all.deb",
+    "SHA256": "0305ab0dfde3fdc5adafb673f4b920d20f4532a19cbfa9981429e2428601e974"
   },
   "libicu": {
-    "Version": "78.3",
-    "Filename": "pool/main/libi/libicu/libicu_78.3_aarch64.deb",
-    "SHA256": "f536403f65a08fe0df6e7304184e902d54def77d5c3bd5edfd9109d57601d276"
+    "Version": "79.1",
+    "Filename": "pool/main/libi/libicu/libicu_79.1_aarch64.deb",
+    "SHA256": "83c980a010e957738e3567127801d66a1b9bd7e404a4fda98788048ee57d606c"
   },
   "libsqlite": {
-    "Version": "3.54.1-1",
-    "Filename": "pool/main/libs/libsqlite/libsqlite_3.54.1-1_aarch64.deb",
-    "SHA256": "661fb995f7215845007b222a85266ae99d9443e87e0604f8677edfd738e6b81a"
+    "Version": "3.55.0",
+    "Filename": "pool/main/libs/libsqlite/libsqlite_3.55.0_aarch64.deb",
+    "SHA256": "0c8374c392f60b43eb61437dae1b30d1a45807960a6b80f356a398b6b722ea3a"
   },
   "libffi": {
-    "Version": "3.8.0",
-    "Filename": "pool/main/libf/libffi/libffi_3.8.0_aarch64.deb",
-    "SHA256": "4f255badf74cd31f6a2801c17fa1444199c84c834b517b7c843e2fe9ebe91d77"
+    "Version": "3.8.3",
+    "Filename": "pool/main/libf/libffi/libffi_3.8.3_aarch64.deb",
+    "SHA256": "b02d4d1ce52c70c621f2c550d4b79b465b5ab4b89a0f29719657ccef946de73b"
   },
   "termux-licenses": {
     "Version": "2.2",
