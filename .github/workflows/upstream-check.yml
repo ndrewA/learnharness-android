@@ -38,6 +38,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/report"
           report="$RUNNER_TEMP/report"
           candidates=()
+          trial_parent=HEAD
           scan() {
             local name=$1 source=$2 base=$3 ref=$4 dest="$report/$1"
             local tip tree rc=0
@@ -51,7 +52,7 @@ jobs:
             unset GIT_INDEX_FILE
             # This synthetic commit never leaves the runner.
             tree=$(git -c user.name=Trial -c user.email=trial@localhost commit-tree "$tree" -m trial)
-            git merge-tree --write-tree --name-only --no-messages --merge-base="$base" HEAD "$tree" > "$dest.merge" || rc=$?
+            git merge-tree --write-tree --name-only --no-messages --merge-base="$base" "$trial_parent" "$tree" > "$dest.merge" || rc=$?
             ((rc <= 1)) || exit "$rc"
             tail -n +2 "$dest.merge" | sed '/^$/d' > "$dest.conflicts"
             echo "$name $ref $base -> $tip : $(wc -l < "$dest.changes") changes, $(wc -l < "$dest.conflicts") conflicts" | tee -a "$GITHUB_STEP_SUMMARY"
@@ -107,6 +108,7 @@ jobs:
               git diff --binary HEAD "$(head -1 "$dest.merge")" -- . ':!.github' ':!README.md' > "$dest.review.patch"
             fi
             conflict=$rc
+            scanned_tip=$tip
           }
           git fetch --quiet --no-tags --depth=1 "https://github.com/$port.git" "$port_base"
           git fetch --quiet --no-tags --depth=1 "https://github.com/$core.git" "$core_base"
@@ -120,11 +122,20 @@ jobs:
             [[ "$base_tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
             mapfile -t tags < <(printf '%s\n' "$base_tag" "$tag" | cat - "$RUNNER_TEMP/tags" | grep -Ex 'v[0-9]+\.[0-9]+\.[0-9]+' | sort -Vu | awk -v start="$base_tag" -v end="$tag" '$0==end {exit} seen && ++n<=15 {print} $0==start {seen=1}')
             chosen=""
+            step_base=$core_base
             for version in "${tags[@]}"; do
-              scan "$version" "$core" "$core_base" "refs/tags/$version"
+              scan "$version" "$core" "$step_base" "refs/tags/$version"
               if [[ "$conflict" == 1 ]]; then break; fi
-              if [[ -s "$report/$version.review.patch" ]]; then chosen=$version; break; fi
+              # Advance the temporary tree only; the cumulative patch is always against HEAD.
+              if [[ -s "$report/$version.review.patch" ]]; then chosen=$version; fi
+              trial_parent=$(git -c user.name=Trial -c user.email=trial@localhost commit-tree "$(head -1 "$report/$version.merge")" -m "$version")
+              step_base=$scanned_tip
+              echo "$version $step_base" >> "$report/sequence.txt"
             done
+            if [[ -n "$chosen" && "$conflict" == 0 && ${#tags[@]} -lt 15 ]]; then
+              scan cumulative "$core" "$step_base" "refs/tags/$tag"
+              if [[ -s "$report/cumulative.review.patch" ]]; then chosen=cumulative; fi
+            fi
             if [[ -n "$chosen" ]]; then
               echo "Testing intermediate stable release $chosen" | tee -a "$GITHUB_STEP_SUMMARY"
               candidates+=("$chosen")
