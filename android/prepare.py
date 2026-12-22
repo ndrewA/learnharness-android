@@ -96,29 +96,8 @@ def main():
     packages = json.loads((ROOT / "runtime/termux-lock.json").read_text())
     for name, package in packages.items():
         file = CACHE / (name + ".deb")
-        try:
-            download(BASE + package["Filename"], file, "sha256", bytes.fromhex(package["SHA256"]))
-        except urllib.error.HTTPError as error:
-            if error.code == 404:
-                print("Missing pinned package:", package["Filename"], flush=True)
-                # Show replacement candidates without installing unreviewed packages.
-                import gzip
-                index = BASE + "dists/stable/main/binary-aarch64/Packages"
-                for suffix, unpack in [(".xz", __import__("lzma").decompress), (".gz", gzip.decompress), ("", bytes)]:
-                    try:
-                        with urllib.request.urlopen(index + suffix, timeout=30) as response:
-                            records = unpack(response.read()).decode()
-                        break
-                    except OSError as exc:
-                        print("Index error:", exc)
-                else:
-                    raise
-                for record in records.split("\n\n"):
-                    fields = dict(line.split(": ", 1) for line in record.splitlines() if ": " in line and not line.startswith(" "))
-                    key = fields.get("Package")
-                    if key in packages or key in ("nodejs-lts", "libnghttp2", "libuv", "libnghttp3", "libngtcp2"):
-                        print("Candidate", key, json.dumps({k: fields.get(k) for k in ("Version", "Filename", "SHA256", "Depends")}), flush=True)
-            raise
+        print("Checking Termux package:", package["Filename"], flush=True)
+        download(BASE + package["Filename"], file, "sha256", bytes.fromhex(package["SHA256"]))
         member = next(x for x in run("ar", "t", str(file)).splitlines() if x.startswith("data.tar."))
         data = subprocess.check_output(["ar", "p", str(file), member])
         subprocess.run(["bsdtar", "-xf", "-", "-C", str(unpacked)], input=data, check=True)
@@ -199,7 +178,7 @@ def main():
         "Android port source accompanies the APK.\n"
         "Termux build recipes and patches: https://github.com/termux/termux-packages\n"
         "Exact binaries and SHA-256 checksums: termux-lock.json\n"
-        "Node.js: https://nodejs.org/dist/v26.13.0/\n"
+        f"Node.js: https://nodejs.org/dist/v{packages['nodejs']['Version']}/\n"
         f"resvg source: https://github.com/yisibl/resvg-js/tree/{RESVG_REV} (MPL-2.0); Cargo.lock accompanies the source.\n"
         "Canvas source/version: package-lock.json in the source archive.\n"
     )
