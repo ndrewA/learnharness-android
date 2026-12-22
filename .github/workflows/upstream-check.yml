@@ -18,7 +18,11 @@ jobs:
           tip=0f4252e283bce5b37b1f91fe8e6f505287e307d5
           git fetch --no-tags --depth=1 https://github.com/amosblomqvist/learnharness.git "$base" "$tip"
           git diff --name-only "$base" HEAD
-          git -c merge.renames=false merge-tree --write-tree --merge-base="$base" -Xtheirs HEAD "$tip" > "$RUNNER_TEMP/tree" || { cat "$RUNNER_TEMP/tree"; exit 1; }
+          git -c merge.renames=false merge-tree --write-tree --merge-base="$base" -Xtheirs HEAD "$tip" > "$RUNNER_TEMP/tree" || {
+            grep '^CONFLICT' "$RUNNER_TEMP/tree"
+            test "$(grep -c '^CONFLICT' "$RUNNER_TEMP/tree")" = 1
+            grep -q '^CONFLICT (modify/delete): .github/workflows/release.yml deleted' "$RUNNER_TEMP/tree"
+          }
           git read-tree "$(head -1 "$RUNNER_TEMP/tree")"
           git restore --source=HEAD --staged -- .github android README.md CREDITS.md
           git restore --source="$tip" --staged -- scripts/build-server.mjs tests/desktop-platform.test.ts tests/helpers/custom-provider-crash.ts
