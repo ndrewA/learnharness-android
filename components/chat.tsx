@@ -6,6 +6,7 @@ import { useChatSession } from "@/components/session";
 import { usePlugins } from "./plugins";
 import { PluginSubmissionRunner, SubmissionModelEpoch, type SubmissionAttempt } from "./plugin-submission-runner";
 import { assertClipboardSubmissionFits, builtinClipboardSubmission, encodeClipboardImages, restoreSubmittedText, submissionImages, type BuiltinSubmissionCapture, type CaptureClipboardSubmission, type PrepareBuiltinSubmission, type PrepareThinkingSubmission, type PreparePluginQuestionSubmission, type PreparePluginProblemSubmission, type RestoreClearedThinking } from "./plugin-submission-adapters";
+import { readComposerDraft, writeComposerDraft } from "./composer-draft";
 import { ClipboardImageDraft } from "./clipboard-images";
 import { afterPathInputComposition, isPathInputComposing } from "./path-input";
 import { useLearnerImageClipboard } from "./learner-image-clipboard";
@@ -725,13 +726,14 @@ export function Chat({
 	const textRef = useRef("");
 	const composerInputRef = useRef<HTMLDivElement>(null);
 	const composerEditRevision = useRef(0);
-	const applyText = useCallback((v: string) => {
-		textRef.current = v; composerEditRevision.current++;
-		refreshComposer();
-	}, [refreshComposer]);
 	const recordComposerText = useCallback((v: string) => {
 		textRef.current = v; composerEditRevision.current++;
-	}, []);
+		try { writeComposerDraft(window.localStorage, chatId, v); } catch { /* private browsing */ }
+	}, [chatId]);
+	const applyText = useCallback((v: string) => {
+		recordComposerText(v);
+		refreshComposer();
+	}, [recordComposerText, refreshComposer]);
 	// Saved slot completeness is live, but the session's selected route
 	// comes from its own ordinary model control, never today's Strong pin.
 	const { catalog, configured, zeroKeys } = useModelSetup(initialConfigured);

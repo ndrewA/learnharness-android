@@ -27,7 +27,7 @@ export function popupAnchorRect({ getAnchorRect, anchorRef, anchorTestid }: Anch
 /** Menus keep their original edge alignment and 96px minimum cap. Freeform
  * popovers clamp to the real room on both axes, including narrow windows. */
 export function computePopupPlacement(rect: AnchorRect, viewport: { width: number; height: number }, contentHeight: number,
-	preferredSide: PopupSide, align: PopupAlign, freeform?: { width: number; gap?: number }): PopupPlacement {
+	preferredSide: PopupSide, align: PopupAlign, freeform?: { width: number; gap?: number }, menuWidth = 0): PopupPlacement {
 	const gap = freeform?.gap ?? 4;
 	const edgeY = freeform ? Math.min(EDGE, viewport.height / 2) : EDGE;
 	const clampY = (y: number) => freeform ? Math.max(edgeY, Math.min(viewport.height - edgeY, y)) : y;
@@ -39,7 +39,8 @@ export function computePopupPlacement(rect: AnchorRect, viewport: { width: numbe
 	const otherAvail = preferredSide === "down" ? availUp : availDown;
 	const side = contentHeight > 0 && contentHeight > preferredAvail && otherAvail > preferredAvail
 		? preferredSide === "down" ? "up" : "down" : preferredSide;
-	const maxHeight = Math.max(freeform ? 0 : 96, Math.min(CAP_VH * viewport.height, side === "down" ? availDown : availUp));
+	const cap = Math.max(freeform ? 0 : 96, Math.min(CAP_VH * viewport.height, side === "down" ? availDown : availUp));
+	const maxHeight = Math.min(cap, Math.max(0, viewport.height - 2 * edgeY));
 	let horizontal: Record<string, number> = align === "right" ? { right: viewport.width - rect.right } : { left: rect.left };
 	if (freeform) {
 		const edge = Math.min(EDGE, viewport.width / 2);
@@ -48,7 +49,13 @@ export function computePopupPlacement(rect: AnchorRect, viewport: { width: numbe
 		const left = align === "right" ? rect.right - width : rect.left;
 		horizontal = { left: Math.max(edge, Math.min(viewport.width - edge - width, left)), maxWidth };
 	}
-	const vertical: Record<string, number> = side === "down" ? { top } : { bottom };
+	if (!freeform) {
+		const width = Math.max(0, Math.min(menuWidth, viewport.width - 2 * EDGE));
+		horizontal[align] = Math.max(EDGE, Math.min(viewport.width - EDGE - width, horizontal[align]));
+	}
+	const height = Math.min(contentHeight || maxHeight, maxHeight);
+	const fit = (offset: number) => freeform ? offset : Math.max(edgeY, Math.min(viewport.height - edgeY - height, offset));
+	const vertical: Record<string, number> = side === "down" ? { top: fit(top) } : { bottom: fit(bottom) };
 	return { side, style: { ...horizontal, ...vertical }, maxHeight };
 }
 
@@ -90,7 +97,7 @@ export function useAnchoredPlacement({ root, content, anchorRef, anchorTestid, g
 				previous.rect.top === rect.top && previous.rect.bottom === rect.bottom && previous.rect.left === rect.left && previous.rect.right === rect.right) return;
 			previous = { rect, width, height };
 			const p = computePopupPlacement(rect, { width, height }, element.scrollHeight,
-				preferredSide, align, content && { width: element.getBoundingClientRect().width, gap });
+				preferredSide, align, content && { width: element.getBoundingClientRect().width, gap }, content ? 0 : element.getBoundingClientRect().width);
 			const old = committedPlacement.current;
 			if (old && old.side === p.side && old.maxHeight === p.maxHeight &&
 				Object.keys(p.style).every(key => p.style[key] === old.style[key])) return;

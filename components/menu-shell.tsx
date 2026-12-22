@@ -52,8 +52,8 @@ export type MenuSide = PopupSide;
 export type MenuAlign = PopupAlign;
 export type MenuPlacement = PopupPlacement;
 export function computeMenuPlacement(rect: Parameters<typeof computePopupPlacement>[0], viewport: { width: number; height: number },
-	contentHeight: number, preferredSide: MenuSide, align: MenuAlign): MenuPlacement {
-	return computePopupPlacement(rect, viewport, contentHeight, preferredSide, align);
+	contentHeight: number, preferredSide: MenuSide, align: MenuAlign, width = 0): MenuPlacement {
+	return computePopupPlacement(rect, viewport, contentHeight, preferredSide, align, undefined, width);
 }
 export const menuAnchorRect = popupAnchorRect;
 
