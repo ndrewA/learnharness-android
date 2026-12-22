@@ -7,11 +7,12 @@ permissions:
   actions: read
 jobs:
   emulator:
-    name: Android ${{ matrix.api }} Settings
+    name: Android ${{ matrix.api }} Settings ${{ matrix.mode }}
     strategy:
       fail-fast: false
       matrix:
         api: [33, 35]
+        mode: [software, hidden]
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     permissions:
@@ -57,5 +58,5 @@ jobs:
           emulator -avd lh -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -memory 3072 > "$RUNNER_TEMP/avd.log" 2>&1 &
           pid=$!
           trap 'kill "$pid" || true' EXIT
-          python3 android/device-tests.py || { tail -25 "$RUNNER_TEMP/avd.log"; exit 1; }
+          MODE=${{ matrix.mode }} python3 android/device-tests.py || { tail -25 "$RUNNER_TEMP/avd.log"; exit 1; }
 
