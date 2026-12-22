@@ -105,7 +105,12 @@ source = work/"ui/app/src/main/java/ai/learnharness/android/RuntimeService.java"
 line = 'new Thread(this::startRuntime, "learnharness-runtime").start();'
 assert line in source.read_text()
 source.write_text(source.read_text().replace(line, f'origin = "http://127.0.0.1:{port}"; token = "{token}"; ready = true;'))
-subprocess.run(["./gradlew", "assembleDebug"], cwd=work/"ui", check=True)
+for attempt in range(3):
+    if subprocess.run(["./gradlew", "assembleDebug"], cwd=work/"ui").returncode == 0:
+        break
+    time.sleep(10)
+else:
+    raise RuntimeError("Gradle build failed")
 env = dict(PATH=os.environ["PATH"], HOME=str(home), LH_AUTH_FILE=str(home/"auth.json"),
            LH_DATA_DIR=str(home/"data"), PORT=port, HOSTNAME="127.0.0.1",
            NEXT_TELEMETRY_DISABLED="1", LH_ANDROID_TOKEN=token, LH_ANDROID_VAULT="1")
