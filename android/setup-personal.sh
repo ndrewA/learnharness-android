@@ -8,7 +8,7 @@ for tool in gh keytool openssl base64; do
   command -v "$tool" >/dev/null || { echo "Missing $tool. Install gh, openssl and openjdk-17-jre-headless first."; exit 1; }
 done
 if ! gh auth status --hostname github.com >/dev/null 2>&1; then
-  gh auth login --hostname github.com --git-protocol https --web
+  gh auth login --hostname github.com --web
 fi
 [[ "$(gh api user --jq .login)" == ndrewA ]] || { echo 'Sign into GitHub as ndrewA first.'; exit 1; }
 mkdir -p "$dir"
@@ -27,6 +27,6 @@ fi
 keytool -list -keystore release.p12 -storepass:file password -alias learnharness
 echo "Back up $dir privately. Losing these files may prevent future updates."
 base64 -w0 release.p12 | gh secret set LH_KEYSTORE --repo "$repo"
-gh secret set LH_STOREPASS --repo "$repo" < password
+tr -d '\r\n' < password | gh secret set LH_STOREPASS --repo "$repo"
 gh workflow run ci.yml --repo "$repo" --ref main
 echo 'Build requested. See https://github.com/ndrewA/learnharness-android/actions/workflows/ci.yml'
