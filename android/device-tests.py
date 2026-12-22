@@ -74,7 +74,12 @@ def test():
     pid = shell("pidof", app)
     assert pid.isdigit(), pid
     adb("forward", "tcp:9222", "localabstract:webview_devtools_remote_" + pid)
+    shell("logcat","-c")
     sweep = subprocess.run(["node", "android/sweep.mjs"], timeout=300)
+    def diagnostics():
+        print("\n".join(line[:300] for line in shell("logcat","-d").splitlines() if any(k in line for k in ["AndroidRuntime","FATAL","crash","onBackInvoked","BackInvoked","chromium","SIGSEGV","lowmemory","renderer","ActivityTaskManager: Displayed"]))[-3300:])
+        shell("logcat","-c")
+    diagnostics()
     shell("am", "force-stop", app)
     shell("am", "start", "-n", app+"/.MainActivity")
     tap(wait_node("Chains", lambda n,t:t.lower()=="chains"))
@@ -87,6 +92,7 @@ def test():
     shell("input", "keyevent", "BACK")
     time.sleep(2)
     screen()
+    diagnostics()
     paperclip()
     sweep.check_returncode()
 
