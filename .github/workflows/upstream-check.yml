@@ -10,6 +10,8 @@ permissions:
   contents: read
 jobs:
   compare:
+    outputs:
+      candidates: ${{ steps.scan.outputs.candidates }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -17,6 +19,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Compare release and Android port without executing upstream code
+        id: scan
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -31,6 +34,7 @@ jobs:
           unset GH_TOKEN
           mkdir -p "$RUNNER_TEMP/report"
           cd "$GITHUB_WORKSPACE"
+          candidates=()
           check_source() {
             local name=$1 source=$2 base=$3 ref=$4 dest="$RUNNER_TEMP/report/$1"
             git fetch --no-tags --depth=1 "https://github.com/$source.git" "$base"
@@ -46,13 +50,71 @@ jobs:
             sed 's/^/  conflict: /' "$dest.conflicts"
             if [[ "$rc" == 0 && "$base" != "$tip" ]]; then
               git diff --binary HEAD "$(head -1 "$dest.merge")" -- . ':!.github' > "$dest.review.patch"
+              if [[ -s "$dest.review.patch" ]]; then candidates+=("$name"); fi
             fi
           }
           check_source android "$port" "$port_base" refs/heads/main
           check_source core "$core" "$core_base" "refs/tags/$tag"
+          printf 'candidates=%s\n' "$(jq -cn '$ARGS.positional' --args "${candidates[@]}")" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v7
         with:
           name: compatibility-report
           path: ${{ runner.temp }}/report/
           retention-days: 14
           if-no-files-found: error
+
+  test-candidate:
+    needs: compare
+    if: needs.compare.outputs.candidates != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        source: ${{ fromJSON(needs.compare.outputs.candidates) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v5
+        with:
+          name: compatibility-report
+          path: ${{ runner.temp }}/review
+      - name: Apply trial merge only to this isolated runner
+        run: git apply --index "$RUNNER_TEMP/review/${{ matrix.source }}.review.patch"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - run: npm ci
+      - run: node android/test-vault.cjs
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run lint
+      - run: npm run build
+      - run: node scripts/build-server.mjs
+      - name: Install Android native packaging tools
+        run: sudo apt-get update && sudo apt-get install -y binutils libarchive-tools patchelf
+      - name: Install pinned Android NDK
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;29.0.14206865"
+      - name: Install pinned Rust toolchain
+        run: |
+          if ! command -v rustup >/dev/null; then curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.99.1; fi
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          "$HOME/.cargo/bin/rustup" toolchain install 1.99.1 --profile minimal --target aarch64-linux-android
+      - run: python3 android/prepare.py
+      - run: android/gradlew -p android testReleaseUnitTest assembleRelease lintRelease
+      - name: Verify package identity and native payload
+        run: |
+          apk=android/app/build/outputs/apk/release/app-release-unsigned.apk
+          test "$("$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest application-id "$apk")" = "ai.learnharness.android.personal"
+          test "$("$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest debuggable "$apk")" = false
+          python3 android/verify_apk.py --application-id ai.learnharness.android.personal "$apk"
+          python3 -m unittest android.tests.test_verify_apk
