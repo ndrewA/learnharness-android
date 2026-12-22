@@ -30,7 +30,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           for attempt in {1..36}; do
-            if gh run download 51006158108 -R "$GITHUB_REPOSITORY" -n unsigned-android -D input; then break; fi
+            if gh run download 51008354447 -R "$GITHUB_REPOSITORY" -n unsigned-android -D input; then break; fi
             sleep 30
           done
           unzip -p input/app-release-unsigned.apk assets/server.zip > "$RUNNER_TEMP/server.zip"

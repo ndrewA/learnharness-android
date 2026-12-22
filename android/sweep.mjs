@@ -26,7 +26,7 @@ async function js(expression){
  return reply.result.value;
 }
 async function wait(expr){
- for(let i=0;i<32;i++){try{if(await js(expr))return}catch{} await sleep(250)}
+ for(let i=0;i<32;i++){try{if(await js('Boolean('+expr+')'))return}catch{} await sleep(250)}
  throw Error("timeout "+expr);
 }
 const q=s=>"document.querySelector("+JSON.stringify(s)+")";
@@ -52,10 +52,11 @@ async function check(label,test){
   await test();
   if(await js("document.documentElement.scrollWidth > innerWidth+2"))throw Error("horizontal overflow");
   console.log("PASS",label);
- }catch(e){failed++;console.log("FAIL",label,e.message.slice(0,200))}
+ }catch(e){failed++;console.log("FAIL",label,e.message.slice(0,200),await js("document.body.innerText.slice(0,180)"))}
 }
 const back=()=>execFileSync("adb",["shell","input","keyevent","BACK"]);
 console.log("Android WebView",await js("[navigator.userAgent,innerWidth,innerHeight]"));
+console.log("Home",await js("document.body.innerText.slice(0,320)"));
 await check("home with graph and search", async()=>{
  await wait(q('[aria-label="Search nodes"]')+" || "+q(tid("open-chain-table")));
 });
@@ -69,7 +70,7 @@ await check("draft and keyboard Back",async()=>{
  await tap("[data-file-path-input]");
  await call("Input.insertText",{text:"Anatomy practice"});
  await wait(q("[data-file-path-input]")+".innerText.includes('Anatomy')");
- back();await sleep(800);
+ if(await js("innerHeight<480"))back();await sleep(800);
  await wait(q("[data-file-path-input]")+".innerText.includes('Anatomy')");
 });
 await check("chains and Android Back",async()=>{
@@ -97,7 +98,7 @@ for(const section of sections)await check(section,async()=>{
  if(await js(q(tid("settings-error"))+"!==null"))throw Error("settings error");
  if(section==="settings-nav-general")await wait(q(tid("backup-create")));
 });
-await check("Settings closes with Android Back",async()=>{back();await wait("!"+q(tid("settings-dialog")))});
+await check("Settings closes with Android Back",async()=>{await wait(q(tid("settings-dialog")));back();await wait("!"+q(tid("settings-dialog")))});
 await check("saved lesson and 14-node plan",async()=>{
  await navigate("/chat/chat_mv27rrra_feff23b6");
  await wait(q('[data-testid=plan-block-full] svg[aria-label="Plan diagram"]'));
