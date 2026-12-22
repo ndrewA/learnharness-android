@@ -96,7 +96,29 @@ def main():
     packages = json.loads((ROOT / "runtime/termux-lock.json").read_text())
     for name, package in packages.items():
         file = CACHE / (name + ".deb")
-        download(BASE + package["Filename"], file, "sha256", bytes.fromhex(package["SHA256"]))
+        try:
+            download(BASE + package["Filename"], file, "sha256", bytes.fromhex(package["SHA256"]))
+        except urllib.error.HTTPError as error:
+            if error.code == 404:
+                print("Missing pinned package:", package["Filename"], flush=True)
+                # Show replacement candidates without installing unreviewed packages.
+                import gzip
+                index = BASE + "dists/stable/main/binary-aarch64/Packages"
+                for suffix, unpack in [(".xz", __import__("lzma").decompress), (".gz", gzip.decompress), ("", bytes)]:
+                    try:
+                        with urllib.request.urlopen(index + suffix, timeout=30) as response:
+                            records = unpack(response.read()).decode()
+                        break
+                    except OSError as exc:
+                        print("Index error:", exc)
+                else:
+                    raise
+                for record in records.split("\n\n"):
+                    fields = dict(line.split(": ", 1) for line in record.splitlines() if ": " in line and not line.startswith(" "))
+                    key = fields.get("Package")
+                    if key in packages or key in ("nodejs-lts", "libnghttp2", "libuv", "libnghttp3", "libngtcp2"):
+                        print("Candidate", key, json.dumps({k: fields.get(k) for k in ("Version", "Filename", "SHA256", "Depends")}), flush=True)
+            raise
         member = next(x for x in run("ar", "t", str(file)).splitlines() if x.startswith("data.tar."))
         data = subprocess.check_output(["ar", "p", str(file), member])
         subprocess.run(["bsdtar", "-xf", "-", "-C", str(unpacked)], input=data, check=True)
