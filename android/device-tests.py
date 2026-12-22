@@ -74,7 +74,34 @@ def test():
     pid = shell("pidof", app)
     assert pid.isdigit(), pid
     adb("forward", "tcp:9222", "localabstract:webview_devtools_remote_" + pid)
-    subprocess.run(["node", "android/sweep.mjs"], check=True, timeout=300)
+    sweep = subprocess.run(["node", "android/sweep.mjs"], timeout=300)
+    shell("am", "force-stop", app)
+    shell("am", "start", "-n", app+"/.MainActivity")
+    tap(paperclip())
+    picker()
+    shell("input", "keyevent", "BACK")
+    tap(paperclip())
+    picker()
+    try:
+        doc = wait_node("recent PDF", lambda n, t: name in t, 12)
+    except RuntimeError:
+        tap(wait_node("drawer", lambda n,t: "roots" in t.lower() or "navigation" in t.lower() or n["resource-id"].endswith("hamburger")))
+        tap(wait_node("Downloads", lambda n,t: t == "Downloads"))
+        doc = wait_node("downloaded PDF", lambda n,t: name in t)
+    tap(doc)
+    wait_node("PDF in draft", lambda n,t: n["package"] == app and name in t)
+    path = shell("run-as", app, "find", "files/profile/Attachments", "-name", name)
+    assert re.fullmatch(r"files/profile/Attachments/[a-f0-9-]+/Lecture.pdf", path)
+    result = subprocess.check_output(["adb", "exec-out", "run-as", app, "cat", path])
+    assert result == sample.read_bytes()
+    print("Verified byte-for-byte PDF copy")
+    shell("settings", "put", "system", "accelerometer_rotation", "0")
+    shell("settings", "put", "system", "user_rotation", "1")
+    time.sleep(3)
+    wait_node("PDF retained in landscape", lambda n,t: n["package"] == app and name in t)
+
+
+    sweep.check_returncode()
 
 
 with zipfile.ZipFile(work/"server.zip") as archive:
@@ -91,7 +118,12 @@ assert line in source.read_text()
 source.write_text(source.read_text().replace(line, f'origin = "http://127.0.0.1:{port}"; token = "{token}"; ready = true;'))
 activity = source.with_name("MainActivity.java")
 activity.write_text(activity.read_text().replace("setWebContentsDebuggingEnabled(false)", "setWebContentsDebuggingEnabled(true)"))
-subprocess.run(["./gradlew", "assembleDebug"], cwd=work/"ui", check=True)
+for attempt in range(3):
+    if subprocess.run(["./gradlew", "assembleDebug"], cwd=work/"ui").returncode == 0:
+        break
+    time.sleep(10)
+else:
+    raise RuntimeError("Gradle build failed")
 env = dict(PATH=os.environ["PATH"], HOME=str(home), LH_AUTH_FILE=str(home/"auth.json"),
            LH_DATA_DIR=str(home/"data"), PORT=port, HOSTNAME="127.0.0.1",
            NEXT_TELEMETRY_DISABLED="1", LH_ANDROID_TOKEN=token, LH_ANDROID_VAULT="1")
