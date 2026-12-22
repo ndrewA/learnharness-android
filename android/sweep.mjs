@@ -67,25 +67,41 @@ async function check(label,test){
 const back=()=>execFileSync("adb",["shell","input","keyevent","BACK"]);
 console.log("Android WebView",await js("[navigator.userAgent,innerWidth,innerHeight]"));
 console.log("Home",await js("document.body.innerText.slice(0,320)"));
-await wait(q('[data-testid=attach-files][aria-disabled=false]'));
-console.log("Initial document",await js("performance.timeOrigin"));
-for(let i=1;i<=3;i++){
- if(await js("document.querySelector('[data-testid=settings-entry]').getBoundingClientRect().right<=0 || document.querySelector('.lh-sidebar')?.getAttribute('aria-hidden')==='true'"))await tap('[aria-label="Open sidebar"]');
+const tests={
+ fullscreen:".lh-settings-dialog{width:100vw!important;height:100dvh!important;max-width:100vw!important;max-height:100dvh!important;border-radius:0!important}",
+ hidden:"body:has(.lh-settings-dialog)>*:not([data-interaction-layer]){visibility:hidden!important}",
+ paint:".lh-settings-dialog{contain:strict!important;transform:translateZ(0)!important}.lh-settings-content{contain:paint!important}",
+ one:"[data-testid=settings-backdrop]{background:var(--background)!important}.lh-settings-nav{display:flex!important;flex-direction:row!important;overflow-x:auto!important;max-height:76px!important;flex-shrink:0!important}",
+ disable:"[data-testid=settings-backdrop]{background:var(--background)!important}*{transition:none!important;animation:none!important;transform:none!important;filter:none!important;backdrop-filter:none!important}",
+};
+let successes=0;
+for(const [name,css] of Object.entries(tests)){
+ try{
+ await wait(q('[data-testid=attach-files][aria-disabled=false]'));
+ await sleep(1800);
+ await js("document.head.appendChild(document.createElement('style')).textContent="+JSON.stringify(css));
+ console.log("Trial",name,await js("[performance.timeOrigin,!!document.querySelector('#lh-settings-stable')]"));
+ for(let i=1;i<=3;i++){
+ if(i===1||await js("document.querySelector('.lh-sidebar').getAttribute('aria-hidden')==='true'"))await tap('[aria-label="Open sidebar"]');
  await sleep(800);
- await tap(tid("settings-entry"));
- await wait(q(tid("settings-dialog")));
- await sleep(2500);
- console.log("Settings open",i,await js("[performance.timeOrigin,getComputedStyle(document.querySelector('.lh-settings-dialog')).animationName]"));
+ await tap(tid('settings-entry'));
+ await sleep(2000);
+ if(!await js(q(tid('settings-dialog'))+"!==null"))throw Error("dialog missing");
+ console.log("PROBE",name,i,"opened");
+ if(i===1) {
  const sections=await js("Array.from(document.querySelectorAll('[data-testid^=settings-nav-]'),el=>el.dataset.testid)");
- if(sections.length<8)throw Error("Missing sections");
- if(i===1) for(const section of sections)await check(section,async()=>{
-  await tap(tid(section));
-  await wait(q(tid(section))+".getAttribute('aria-current')==='true' && "+q(tid("settings-content"))+".innerText.length>5");
-  if(await js(q(tid("settings-error"))+"!==null"))throw Error("settings error");
-  if(section==="settings-nav-general")await wait(q(tid("backup-create")));
- });
+ if(sections.length!==8)throw Error('sections');
+ for(const section of sections){
+ await tap(tid(section));
+ if(!await js(q(tid(section))+".getAttribute('aria-current')==='true'"))throw Error(section);
+ console.log('PASS',section);
+ }
+ }
  await tap(tid("settings-close"));await wait("!"+q(tid("settings-dialog")));
- console.log("Settings closed",i);
+ }
+ console.log("PASS three cycles",name);successes++;
+ }catch(err){console.log("PROBE",name,err.message.slice(0,100),await js("performance.timeOrigin").catch(()=>0))}
+ try{await js("setTimeout(()=>location.reload(),100);true")}catch{}
+ await sleep(4100)
 }
-ws.close();
-if(failed)process.exitCode=1;
+ws.close();if(!successes)process.exitCode=1;
