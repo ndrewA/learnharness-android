@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, android-0.9.3]
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
@@ -128,7 +128,6 @@ jobs:
             SHA256SUMS
 
   standalone:
-    if: github.ref != 'refs/heads/android-0.9.3'
     name: Standalone (${{ matrix.platform }})
     strategy:
       fail-fast: false

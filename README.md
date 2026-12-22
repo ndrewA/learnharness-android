@@ -8,11 +8,15 @@
 
 The Android app packages LearnHarness's existing learning engine and interface in a native Android host. After installation, it runs on the phone without a computer or a remote LearnHarness server. Model features require internet access and a provider connection configured in Settings.
 
+## LearnHarness Personal
+
+This fork targets [LearnHarness 0.9.3](https://github.com/amosblomqvist/learnharness/releases/tag/v0.9.3). The personal release and the original debug app have separate Android identities. Back up your learning history before switching. See the [installation guide](docs/android.md) for signing, migration, and update checks.
+
 ## Compatibility
 
 - Android 13 or newer
 - ARM64 (`arm64-v8a`) phones
-- The app was tested on a Xiaomi 2411DRN47I running Android 16. Other devices have not been verified.
+- An earlier version of the port was tested on a Xiaomi 2411DRN47I running Android 16. The 0.9.3 integration has not been verified on hardware.
 
 ## What works
 
@@ -26,11 +30,11 @@ This adaptation adds no API-key billing or paid service. Your chosen provider ma
 
 ## Build and install
 
-See [Android build and installation](docs/android.md) for Linux prerequisites, source setup, install steps and known limits. The current project provides a debug-signed direct-install build process; it is not a Play Store release.
+See [Android build and installation](docs/android.md) for Linux prerequisites, source setup, install steps and known limits. GitHub Actions produces a signed release for direct installation when the owner configures signing.
 
 ## Upstream and credits
 
-LearnHarness's learning engine, web interface and Android app icon come from the upstream project by **Amos Blomqvist**. This repository contains an independent Android adaptation maintained by **Vyas Devgna**. It is not an official release and is not endorsed by the upstream developer. See [CREDITS.md](CREDITS.md) and the [upstream repository](https://github.com/amosblomqvist/learnharness).
+LearnHarness's learning engine, web interface and Android app icon come from the upstream project by **Amos Blomqvist**. This personal fork builds on the independent Android adaptation by **Vyas Devgna**. It is not an official release and is not endorsed by the upstream developer. See [CREDITS.md](CREDITS.md) and the [upstream repository](https://github.com/amosblomqvist/learnharness).
 
 Showcase thread: [LearnHarness for Android on the upstream repository](https://github.com/amosblomqvist/learnharness/discussions/472).
 

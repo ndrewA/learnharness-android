@@ -11,7 +11,17 @@ The documented minimum is **Android 13 on ARM64 (`arm64-v8a`)**. Device evidence
 
 Treat the minimum version as a build target, not a promise that every device has been tested.
 
-## Install
+## Personal release
+
+This fork integrates [0.9.3](https://github.com/amosblomqvist/learnharness/releases/tag/v0.9.3) into the Android port. The package is `ai.learnharness.android.personal`. To switch from the debug app, create a password-protected backup in General settings and keep the original app installed until you have checked your restored sessions and graph. The backup excludes provider credentials and does not guarantee transfer of third-party plugin state. Reconnect providers separately.
+
+The owner can run `bash android/setup-personal.sh` once from a trusted checkout on Linux with GitHub CLI, OpenSSL and JDK 17 installed. The script is specific to ndrewA/learnharness-android. It creates a private signing directory under `~/.local/share/learnharness-signing`, sets the two Actions secrets and requests a main build. Back up that whole directory securely. Repository administrators and future workflow changes must be trusted with access to signing secrets.
+
+Download the `LearnHarness-signed-<number>` artifact from a successful main build while signed into GitHub. Extract the ZIP and open LearnHarness.apk. If the secrets are absent the signing test discards the temporary key and no signed artifact is published. Never uninstall an existing personal build to work around an update error without first backing up its data.
+
+On resume, the app requests public GitHub artifact metadata at most once per day under normal conditions. It opens a newer build in the browser after confirmation. Android requires the same signing key for updates. Release checks are separate from the upstream compatibility workflow, which tests candidates on an isolated runner. Only the personal package uses the Android Keystore wrapper for ChatGPT credentials. This does not cover API keys for other providers. Desktop-only features such as native desktop speech workers are outside the Android build.
+
+## Debug install
 
 Build the APK using the steps below, or install a copy supplied by the project maintainer. To install a locally built APK over an existing installation while keeping its data, use:
 
@@ -30,6 +40,7 @@ The commands below target Linux. Install Node.js 26 with npm, Java 17 or newer, 
 
 ```bash
 npm ci
+npm run plugins:setup
 npm run build
 node scripts/build-server.mjs
 python3 android/prepare.py
@@ -40,7 +51,7 @@ python3 android/prepare.py
 
 ## Android behavior
 
-- The app starts Node from its packaged native library directory and binds the local server to `127.0.0.1:43871`. A per-launch random cookie plus host and origin checks gate the server.
+- The app starts Node from its packaged native library directory and binds the local server to `127.0.0.1:43872` for Personal or `127.0.0.1:43871` for debug. A per-launch random cookie plus host and origin checks gate the server.
 - Learning records and provider connections stay in app-private storage. Android cloud backup and device transfer are disabled for that profile.
 - On launch, the runtime package is reused only when its install marker and server entrypoints are present; an incomplete extraction is discarded and unpacked again.
 - A foreground service keeps accepted work running while the interface detaches. When the app is backgrounded, it stops the local server after ten idle minutes; active work is rechecked every minute. Android can still stop data-sync work at its system time limit; reopening the app restarts the local server and upstream recovery behavior applies.
@@ -54,8 +65,8 @@ Desktop-only local CLI providers and Electron's desktop updater are not Android 
 
 ## Checks and limits
 
-The source suite covers the local app capability check, bounded Android demo diagnostics/transport, export picker bridge, draft isolation, atomic JSON writes, runtime-extraction readiness and encrypted backup validation/restore recovery. Android CI runs JVM unit tests, assembles and lints the debug APK, and validates app identity, private-data exclusion and 16 KB ELF alignment. The previous device check exercised installation, provider connection, lesson generation, demos, keyboard resizing, Back navigation and opening the document picker. The picker save/import round trip was not completed, and the current build has not been installed on hardware. A synthetic browser test completed encrypted backup creation, preview and restore. It checked 320 CSS pixels with a simulated 200% root text size; this does not verify Android system font scaling or physical touch dimensions.
+The source suite covers the local app capability check, bounded Android demo diagnostics/transport, export picker bridge, draft isolation, atomic JSON writes, runtime-extraction readiness and encrypted backup validation/restore recovery. Android CI runs JVM unit tests, assembles and lints the release APK, and validates app identity, private-data exclusion and 16 KB ELF alignment. The previous device check exercised installation, provider connection, lesson generation, demos, keyboard resizing, Back navigation and opening the document picker. The picker save/import round trip was not completed, and the current build has not been installed on hardware. A synthetic browser test completed encrypted backup creation, preview and restore. It checked 320 CSS pixels with a simulated 200% root text size; this does not verify Android system font scaling or physical touch dimensions.
 
-Local browser sweeps found no page-wide horizontal overflow on Home at 320, 360, 640, 800 and 1024 CSS pixels; Settings at 320, 360, 640 and 800 pixels; and Chains at 320, 360 and 800 pixels. Samples included an 800×480 short-landscape viewport, but do not cover every app surface, phone, tablet, font scale or Android window mode. TalkBack acceptance, release signing and Android 15 background timeout behavior remain unverified.
+Earlier browser sweeps of the original port found no page-wide horizontal overflow on Home at 320, 360, 640, 800 and 1024 CSS pixels; Settings at 320, 360, 640 and 800 pixels; and Chains at 320, 360 and 800 pixels. Samples included an 800×480 short-landscape viewport, but do not cover every app surface, phone, tablet, font scale or Android window mode. TalkBack acceptance, release signing and Android 15 background timeout behavior remain unverified.
 
-The ChatGPT subscription-backed lesson was tested using a user-authorized account connection. This repository does not add API-key billing. Provider access, model availability and account terms remain controlled by each provider.
+An earlier ChatGPT subscription-backed lesson was tested using a user-authorized account connection. This repository does not add API-key billing. Provider access, model availability and account terms remain controlled by each provider.
