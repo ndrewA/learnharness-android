@@ -1,0 +1,58 @@
+name: LearnHarness upstream compatibility
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 4 * * *'
+  push:
+    branches: [main]
+    paths: ['.github/workflows/upstream-check.yml']
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Compare release and Android port without executing upstream code
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # The Android port imported a snapshot, so supply explicit common trees.
+          core=amosblomqvist/learnharness
+          port=vyas-devgna/learnharness-android
+          core_base=e69e85269c064c6c9c49a8b06ae78c06e79c4a63
+          port_base=23b7d4c1910b48002e952a443b43ead29962ed37
+          tag=$(gh api "repos/$core/releases/latest" --jq .tag_name)
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          unset GH_TOKEN
+          mkdir -p "$RUNNER_TEMP/report"
+          cd "$GITHUB_WORKSPACE"
+          check_source() {
+            local name=$1 source=$2 base=$3 ref=$4 dest="$RUNNER_TEMP/report/$1"
+            git fetch --no-tags --depth=1 "https://github.com/$source.git" "$base"
+            local tip
+            git fetch --no-tags --depth=1 "https://github.com/$source.git" "$ref"
+            tip=$(git rev-parse 'FETCH_HEAD^{commit}')
+            git diff --name-status "$base" "$tip" > "$dest.changes"
+            local rc=0
+            git merge-tree --write-tree --name-only --no-messages --merge-base="$base" HEAD "$tip" > "$dest.merge" || rc=$?
+            ((rc <= 1)) || return "$rc"
+            tail -n +2 "$dest.merge" | sed '/^$/d' > "$dest.conflicts"
+            echo "$name $ref $base -> $tip : $(wc -l < "$dest.changes") changes, $(wc -l < "$dest.conflicts") conflicts" | tee -a "$GITHUB_STEP_SUMMARY"
+            sed 's/^/  conflict: /' "$dest.conflicts"
+            if [[ "$rc" == 0 && "$base" != "$tip" ]]; then
+              git diff --binary HEAD "$(head -1 "$dest.merge")" -- . ':!.github' > "$dest.review.patch"
+            fi
+          }
+          check_source android "$port" "$port_base" refs/heads/main
+          check_source core "$core" "$core_base" "refs/tags/$tag"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: compatibility-report
+          path: ${{ runner.temp }}/report/
+          retention-days: 14
+          if-no-files-found: error
