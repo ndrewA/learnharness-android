@@ -1,206 +1,27 @@
-name: LearnHarness upstream compatibility
+name: Review dependency metadata
 on:
-  workflow_dispatch:
-  schedule:
-    - cron: '17 4 * * *'
   push:
-    branches: [main]
-    paths: ['.github/workflows/upstream-check.yml']
+    branches: [prepare-android-093]
 permissions:
   contents: read
 jobs:
-  compare:
-    outputs:
-      candidates: ${{ steps.scan.outputs.candidates }}
+  audit:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: 42b17362f3759eb4eeac029eb307a674dcd9d911
           persist-credentials: false
-      - name: Compare release and Android port without executing upstream code
-        id: scan
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          # The Android port imported a snapshot, so supply explicit common trees.
-          core=amosblomqvist/learnharness
-          port=vyas-devgna/learnharness-android
-          core_base=e69e85269c064c6c9c49a8b06ae78c06e79c4a63
-          port_base=23b7d4c1910b48002e952a443b43ead29962ed37
-          tag=$(gh api "repos/$core/releases/latest" --jq .tag_name)
-          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          # Inspect stable releases in order so an incompatible latest tag cannot
-          # hide earlier upgrades. Exclude fork-owned metadata BEFORE merging.
-          gh api --paginate "repos/$core/releases?per_page=100" --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name' > "$RUNNER_TEMP/tags"
-          unset GH_TOKEN
-          mkdir -p "$RUNNER_TEMP/report"
-          report="$RUNNER_TEMP/report"
-          candidates=()
-          trial_parent=HEAD
-          scan() {
-            local name=$1 source=$2 base=$3 ref=$4 dest="$report/$1"
-            local tip tree rc=0
-            git fetch --quiet --no-tags --depth=1 "https://github.com/$source.git" "$ref"
-            tip=$(git rev-parse 'FETCH_HEAD^{commit}')
-            git diff --name-status "$base" "$tip" > "$dest.changes"
-            export GIT_INDEX_FILE="$RUNNER_TEMP/trial.index"
-            git read-tree "$tip"
-            git restore --source="$base" --staged -- .github README.md
-            tree=$(git write-tree)
-            unset GIT_INDEX_FILE
-            # This synthetic commit never leaves the runner.
-            tree=$(git -c user.name=Trial -c user.email=trial@localhost commit-tree "$tree" -m trial)
-            git merge-tree --write-tree --name-only --no-messages --merge-base="$base" "$trial_parent" "$tree" > "$dest.merge" || rc=$?
-            ((rc <= 1)) || exit "$rc"
-            tail -n +2 "$dest.merge" | sed '/^$/d' > "$dest.conflicts"
-            echo "$name $ref $base -> $tip : $(wc -l < "$dest.changes") changes, $(wc -l < "$dest.conflicts") conflicts" | tee -a "$GITHUB_STEP_SUMMARY"
-            sed 's/^/  conflict: /' "$dest.conflicts"
-            printf '%s %s %s %s\n' "$GITHUB_SHA" "$base" "$tip" "$ref" > "$dest.versions"
-            # Reviewed 0.4.1 -> 0.5.0 bridge. Refuse different inputs or conflict sets.
-            if [[ "$tip" == 713377f366771e3e4730e6acd1bc290e0ebc6d6e && "$base" == e69e85269c064c6c9c49a8b06ae78c06e79c4a63 && "$rc" == 1 ]]; then
-              cat > "$RUNNER_TEMP/known" <<'LIST'
-          d6865a8e168f25669b4f6dac02a392806fb777f8 components/artifacts/download.ts
-          8dfe202d4e4c9832b51b20aa5afb42e620e03041 components/notes-import.tsx
-          d75b3d82802d06daa1e7704d342c27ab839a48fa src/store/chats.ts
-          6413026d1e07e75da16c87654a7be86f0258a0f6 src/store/graph-format.ts
-          efa11c7178b1dba7ee9ca674374aef9b7ff03c51 src/store/graph.ts
-          0eb5b69f36f079c6e1583d23b5c09c444363ce09 src/store/jobs.ts
-          d70c8a2eae3e8a6f450fc09eaf7e61efdf164212 src/store/prompt-overrides.ts
-          a305f47ea8c98dd20d22bfc5a537753d31167cc5 src/store/render-settings.ts
-          1a6ecdf6dada1e197010507a96921733fe10cff2 src/store/settings.ts
-          89918c9e937e28734e7bb4fe2c9de6723b0a6402 tests/custom-provider-boundaries.test.ts
-          cfd8db5358b1b6bef3f681bb993ca044e95d308a tests/helpers/custom-provider-crash.ts
-          LIST
-              if diff -q <(cut -d' ' -f2 "$RUNNER_TEMP/known") "$dest.conflicts" && git ls-tree -r HEAD -- $(cut -d' ' -f2 "$RUNNER_TEMP/known") | awk '{print $3,$4}' | diff -q - "$RUNNER_TEMP/known"; then
-                export GIT_INDEX_FILE="$RUNNER_TEMP/trial.index"
-                git read-tree "$(head -1 "$dest.merge")"
-                # Upstream now ships atomic writes and corresponding fault tests.
-                while read -r hash file; do
-                  git show "$tip:$file" > "$RUNNER_TEMP/resolved"
-                  case "$file" in
-                    src/store/graph.ts)
-                      git show "$base:$file" > "$RUNNER_TEMP/ancestor"
-                      git show "HEAD:$file" > "$RUNNER_TEMP/android"
-                      git merge-file --theirs "$RUNNER_TEMP/android" "$RUNNER_TEMP/ancestor" "$RUNNER_TEMP/resolved"
-                      sed '/^import { writeJsonAtomic }/d' "$RUNNER_TEMP/android" > "$RUNNER_TEMP/resolved"
-                      grep -q 'core/graph-validation' "$RUNNER_TEMP/resolved"
-                      grep -q 'writeFileAtomicSync(SOURCES_FILE' "$RUNNER_TEMP/resolved"
-                      ;;
-                    components/artifacts/download.ts)
-                      sed -i '/const blob = new Blob/i\  const save = (window as Window \& { lhAndroidSaveText?: (name: string, text: string, mime: string) => void }).lhAndroidSaveText;\n  if (save \&\& typeof content === "string") { save(name, content, mime); return; }' "$RUNNER_TEMP/resolved"
-                      grep -q 'lhAndroidSaveText' "$RUNNER_TEMP/resolved"
-                      ;;
-                    components/notes-import.tsx)
-                      sed -i 's/relative shrink-0 rounded-xl/relative min-w-0 max-w-full rounded-xl/;s/flex h-7 items-center/flex min-h-12 min-w-0 max-w-full flex-wrap items-center/;s/WaypointsIcon className="size-3"/WaypointsIcon className="size-3 shrink-0"/' "$RUNNER_TEMP/resolved"
-                      ;;
-                  esac
-                  git update-index --add --cacheinfo "100644,$(git hash-object -w "$RUNNER_TEMP/resolved"),$file"
-                done < "$RUNNER_TEMP/known"
-                git write-tree > "$dest.merge"
-                unset GIT_INDEX_FILE
-                rc=0
-                echo "Applied pinned Android 0.5.0 adaptations for testing only" | tee -a "$GITHUB_STEP_SUMMARY"
-              fi
-            fi
-            if [[ "$rc" == 0 && "$base" != "$tip" ]]; then
-              git diff --binary HEAD "$(head -1 "$dest.merge")" -- . ':!.github' ':!README.md' > "$dest.review.patch"
-            fi
-            conflict=$rc
-            scanned_tip=$tip
-          }
-          git fetch --quiet --no-tags --depth=1 "https://github.com/$port.git" "$port_base"
-          git fetch --quiet --no-tags --depth=1 "https://github.com/$core.git" "$core_base"
-          scan android "$port" "$port_base" refs/heads/main
-          if [[ -s "$report/android.review.patch" ]]; then candidates+=(android); fi
-          scan core "$core" "$core_base" "refs/tags/$tag"
-          if [[ -s "$report/core.review.patch" ]]; then
-            candidates+=(core)
-          elif [[ "$conflict" == 1 ]]; then
-            base_tag=v$(git show "$core_base:package.json" | jq -r .version)
-            [[ "$base_tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-            mapfile -t tags < <(printf '%s\n' "$base_tag" "$tag" | cat - "$RUNNER_TEMP/tags" | grep -Ex 'v[0-9]+\.[0-9]+\.[0-9]+' | sort -Vu | awk -v start="$base_tag" -v end="$tag" '$0==end {exit} seen && ++n<=15 {print} $0==start {seen=1}')
-            chosen=""
-            step_base=$core_base
-            for version in "${tags[@]}"; do
-              scan "$version" "$core" "$step_base" "refs/tags/$version"
-              if [[ "$conflict" == 1 ]]; then break; fi
-              # Advance the temporary tree only; the cumulative patch is always against HEAD.
-              if [[ -s "$report/$version.review.patch" ]]; then chosen=$version; fi
-              trial_parent=$(git -c user.name=Trial -c user.email=trial@localhost commit-tree "$(head -1 "$report/$version.merge")" -m "$version")
-              step_base=$scanned_tip
-              echo "$version $step_base" >> "$report/sequence.txt"
-            done
-            if [[ -n "$chosen" && "$conflict" == 0 && ${#tags[@]} -lt 15 ]]; then
-              scan cumulative "$core" "$step_base" "refs/tags/$tag"
-              if [[ -s "$report/cumulative.review.patch" ]]; then chosen=cumulative; fi
-            fi
-            if [[ -n "$chosen" ]]; then
-              echo "Testing intermediate stable release $chosen" | tee -a "$GITHUB_STEP_SUMMARY"
-              candidates+=("$chosen")
-            fi
-          fi
-          printf 'candidates=%s\n' "$(jq -cn '$ARGS.positional' --args "${candidates[@]}")" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v7
-        with:
-          name: compatibility-report
-          path: ${{ runner.temp }}/report/
-          retention-days: 14
-          if-no-files-found: error
-
-  test-candidate:
-    needs: compare
-    if: needs.compare.outputs.candidates != '[]'
-    strategy:
-      fail-fast: false
-      matrix:
-        source: ${{ fromJSON(needs.compare.outputs.candidates) }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    permissions:
-      contents: read
-    env:
-      NEXT_TELEMETRY_DISABLED: "1"
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@v5
-        with:
-          name: compatibility-report
-          path: ${{ runner.temp }}/review
-      - name: Apply trial merge only to this isolated runner
-        run: git apply --index "$RUNNER_TEMP/review/${{ matrix.source }}.review.patch"
       - uses: actions/setup-node@v7
         with:
           node-version: "26"
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: "17"
-      - run: npm ci
-      - run: node android/test-vault.cjs
-      - run: npm run typecheck
-      - run: npm test
-      - run: npm run lint
-      - run: npm run build
-      - run: node scripts/build-server.mjs
-      - name: Install Android native packaging tools
-        run: sudo apt-get update && sudo apt-get install -y binutils libarchive-tools patchelf
-      - name: Install pinned Android NDK
-        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;29.0.14206865"
-      - name: Install pinned Rust toolchain
+      - name: Summarize public dependency advisories without installing anything
         run: |
-          if ! command -v rustup >/dev/null; then curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.99.1; fi
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-          "$HOME/.cargo/bin/rustup" toolchain install 1.99.1 --profile minimal --target aarch64-linux-android
-      - run: python3 android/prepare.py
-      - run: android/gradlew -p android testReleaseUnitTest assembleRelease lintRelease
-      - name: Verify package identity and native payload
-        run: |
-          apk=android/app/build/outputs/apk/release/app-release-unsigned.apk
-          test "$("$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest application-id "$apk")" = "ai.learnharness.android.personal"
-          test "$("$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest debuggable "$apk")" = false
-          python3 android/verify_apk.py --application-id ai.learnharness.android.personal "$apk"
-          python3 -m unittest android.tests.test_verify_apk
+          for dir in . plugins/*; do
+            test -f "$dir/package-lock.json" || continue
+            echo "Manifest $dir"
+            (cd "$dir"; npm audit --omit=dev --ignore-scripts --json > "$RUNNER_TEMP/audit.json" || test $? = 1)
+            jq -r '.metadata.vulnerabilities, (.vulnerabilities | to_entries[] | select(.value.severity=="critical" or .value.severity=="high") | [.key,.value.severity,.value.isDirect,.value.fixAvailable] | @json)' "$RUNNER_TEMP/audit.json"
+          done
+          npm audit --ignore-scripts --json > "$RUNNER_TEMP/all.json" || test $? = 1
+          jq -r '.vulnerabilities | to_entries[] | select(.value.severity=="critical") | [.key,.value.severity,.value.isDirect,.value.fixAvailable] | @json' "$RUNNER_TEMP/all.json"
