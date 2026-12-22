@@ -48,7 +48,6 @@ import type {
 } from "../core/contracts.ts";
 import type { GraphStore } from "../core/ports.ts";
 import { isCheckpoint, isCoverageEntry, isGraphChain, isGraphNode, isNotesSource, isPosition } from "../core/graph-validation.ts";
-import { writeJsonAtomic } from "./write-json.ts";
 
 // ─── JSONL primitives ────────────────────────────────────────────────────────
 

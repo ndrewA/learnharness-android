@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, android-0.9.3]
   pull_request:
   workflow_dispatch:
 
@@ -28,9 +28,11 @@ jobs:
           node-version: "26"
           cache: npm
       - run: npm ci
+      - run: npm run plugins:setup
       - run: node android/test-vault.cjs
       - run: npm run typecheck
       - run: npm test
+      - run: python3 -B -m unittest discover -s tests/skills -v
       - run: npm run lint
 
   android:
@@ -48,6 +50,7 @@ jobs:
           distribution: temurin
           java-version: "17"
       - run: npm ci
+      - run: npm run plugins:setup
       - run: npm run build
       - run: node scripts/build-server.mjs
       - name: Install Android native packaging tools
@@ -124,6 +127,7 @@ jobs:
             SHA256SUMS
 
   standalone:
+    if: github.ref != 'refs/heads/android-0.9.3'
     name: Standalone (${{ matrix.platform }})
     strategy:
       fail-fast: false
@@ -148,6 +152,7 @@ jobs:
           node-version: "26"
           cache: npm
       - run: npm ci
+      - run: npm run plugins:setup
       - name: Native renderer tests on this OS
         run: npx electron --import tsx --test tests/pdf-native-render.test.ts tests/pdf-ops.test.ts tests/svg-native-render.test.ts tests/browser-service.test.ts
         env:
@@ -156,5 +161,6 @@ jobs:
       - run: npm run build
       # Check the fresh trace before any static copying/curation.
       - run: node scripts/smoke-provider-runtime.mjs
+      - run: node scripts/smoke-plan-labels.mjs
       - run: node scripts/build-server.mjs
       - run: node scripts/smoke-server.mjs --electron

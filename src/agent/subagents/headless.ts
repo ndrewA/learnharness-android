@@ -1,3 +1,4 @@
+import { runAndroidDemo } from "./android-demo.ts";
 import * as fs from "node:fs";
 import { createRequire } from "node:module";
 import * as path from "node:path";
@@ -366,6 +367,7 @@ export async function loadIsolatedPage(page: IsolatedPage, html: string): Promis
 // ─── Demo execution ──────────────────────────────────────────────────────────
 
 async function runDemo(html: string, opts: RunDemoOptions = {}): Promise<DemoRunResult> {
+	if (process.platform === "android" && process.env.LH_ANDROID_DEMO_SOCKET) return runAndroidDemo(process.env.LH_ANDROID_DEMO_SOCKET, html, opts);
 	return withBrowserPage(page => runDemoOnPage(page, html, opts));
 }
 
