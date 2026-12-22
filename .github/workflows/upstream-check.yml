@@ -152,6 +152,7 @@ jobs:
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
           "$HOME/.cargo/bin/rustup" toolchain install 1.99.1 --profile minimal --target aarch64-linux-android
       - run: python3 android/prepare.py
+      - run: python3 android/smoke-server.py
       - run: android/gradlew -p android testReleaseUnitTest assembleRelease lintRelease
       - name: Verify package identity and native payload
         run: |

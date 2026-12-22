@@ -136,7 +136,7 @@ export function BackupRestoreSection() {
 						<div className="min-w-0 space-y-2 border-t border-border pt-3" role="group" aria-label="Confirm replacing learning data">
 							<p className="break-words text-xs text-muted-foreground">This replaces the sessions, knowledge, settings and prompt overrides currently on this phone. Credentials and temporary jobs remain.</p>
 							<div className="flex flex-wrap gap-2">
-								<button type="button" className="min-h-12 rounded-sm border border-red-500/50 px-4 py-2 text-sm text-red-500 disabled:opacity-50" onClick={() => void transfer("replace")} disabled={busy} data-testid="backup-confirm-replace">Confirm replace</button>
+								<button type="button" className="min-h-12 rounded-sm border border-error/50 px-4 py-2 text-sm text-error disabled:opacity-50" onClick={() => void transfer("replace")} disabled={busy} data-testid="backup-confirm-replace">Confirm replace</button>
 								<button type="button" className="min-h-12 rounded-sm border border-border px-4 py-2 text-sm" onClick={() => setConfirmReplace(false)} disabled={busy}>Cancel</button>
 							</div>
 						</div>
@@ -144,7 +144,7 @@ export function BackupRestoreSection() {
 				</div>
 			)}
 			{message && <p role="status" className="break-words text-xs text-muted-foreground">{message}</p>}
-			{error && <p role="alert" className="break-words text-xs text-red-500">{error}</p>}
+			{error && <p role="alert" className="break-words text-xs text-error">{error}</p>}
 		</div>
 	);
 }
