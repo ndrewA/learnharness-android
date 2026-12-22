@@ -31,30 +31,59 @@ jobs:
           port_base=23b7d4c1910b48002e952a443b43ead29962ed37
           tag=$(gh api "repos/$core/releases/latest" --jq .tag_name)
           [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          # Inspect stable releases in order so an incompatible latest tag cannot
+          # hide earlier upgrades. Exclude fork-owned metadata BEFORE merging.
+          gh api --paginate "repos/$core/releases?per_page=100" --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name' > "$RUNNER_TEMP/tags"
           unset GH_TOKEN
           mkdir -p "$RUNNER_TEMP/report"
-          cd "$GITHUB_WORKSPACE"
+          report="$RUNNER_TEMP/report"
           candidates=()
-          check_source() {
-            local name=$1 source=$2 base=$3 ref=$4 dest="$RUNNER_TEMP/report/$1"
-            git fetch --no-tags --depth=1 "https://github.com/$source.git" "$base"
-            local tip
-            git fetch --no-tags --depth=1 "https://github.com/$source.git" "$ref"
+          scan() {
+            local name=$1 source=$2 base=$3 ref=$4 dest="$report/$1"
+            local tip tree rc=0
+            git fetch --quiet --no-tags --depth=1 "https://github.com/$source.git" "$ref"
             tip=$(git rev-parse 'FETCH_HEAD^{commit}')
             git diff --name-status "$base" "$tip" > "$dest.changes"
-            local rc=0
-            git merge-tree --write-tree --name-only --no-messages --merge-base="$base" HEAD "$tip" > "$dest.merge" || rc=$?
-            ((rc <= 1)) || return "$rc"
+            export GIT_INDEX_FILE="$RUNNER_TEMP/trial.index"
+            git read-tree "$tip"
+            git restore --source="$base" --staged -- .github README.md
+            tree=$(git write-tree)
+            unset GIT_INDEX_FILE
+            # This synthetic commit never leaves the runner.
+            tree=$(git -c user.name=Trial -c user.email=trial@localhost commit-tree "$tree" -m trial)
+            git merge-tree --write-tree --name-only --no-messages --merge-base="$base" HEAD "$tree" > "$dest.merge" || rc=$?
+            ((rc <= 1)) || exit "$rc"
             tail -n +2 "$dest.merge" | sed '/^$/d' > "$dest.conflicts"
             echo "$name $ref $base -> $tip : $(wc -l < "$dest.changes") changes, $(wc -l < "$dest.conflicts") conflicts" | tee -a "$GITHUB_STEP_SUMMARY"
             sed 's/^/  conflict: /' "$dest.conflicts"
+            printf '%s %s %s %s\n' "$GITHUB_SHA" "$base" "$tip" "$ref" > "$dest.versions"
             if [[ "$rc" == 0 && "$base" != "$tip" ]]; then
-              git diff --binary HEAD "$(head -1 "$dest.merge")" -- . ':!.github' > "$dest.review.patch"
-              if [[ -s "$dest.review.patch" ]]; then candidates+=("$name"); fi
+              git diff --binary HEAD "$(head -1 "$dest.merge")" -- . ':!.github' ':!README.md' > "$dest.review.patch"
             fi
+            conflict=$rc
           }
-          check_source android "$port" "$port_base" refs/heads/main
-          check_source core "$core" "$core_base" "refs/tags/$tag"
+          git fetch --quiet --no-tags --depth=1 "https://github.com/$port.git" "$port_base"
+          git fetch --quiet --no-tags --depth=1 "https://github.com/$core.git" "$core_base"
+          scan android "$port" "$port_base" refs/heads/main
+          if [[ -s "$report/android.review.patch" ]]; then candidates+=(android); fi
+          scan core "$core" "$core_base" "refs/tags/$tag"
+          if [[ -s "$report/core.review.patch" ]]; then
+            candidates+=(core)
+          elif [[ "$conflict" == 1 ]]; then
+            base_tag=v$(git show "$core_base:package.json" | jq -r .version)
+            [[ "$base_tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+            mapfile -t tags < <(printf '%s\n' "$base_tag" "$tag" | cat - "$RUNNER_TEMP/tags" | grep -Ex 'v[0-9]+\.[0-9]+\.[0-9]+' | sort -Vu | awk -v start="$base_tag" -v end="$tag" '$0==end {exit} seen && ++n<=15 {print} $0==start {seen=1}')
+            chosen=""
+            for version in "${tags[@]}"; do
+              scan "$version" "$core" "$core_base" "refs/tags/$version"
+              if [[ "$conflict" == 1 ]]; then break; fi
+              if [[ -s "$report/$version.review.patch" ]]; then chosen=$version; fi
+            done
+            if [[ -n "$chosen" ]]; then
+              echo "Testing intermediate stable release $chosen" | tee -a "$GITHUB_STEP_SUMMARY"
+              candidates+=("$chosen")
+            fi
+          fi
           printf 'candidates=%s\n' "$(jq -cn '$ARGS.positional' --args "${candidates[@]}")" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v7
         with:
