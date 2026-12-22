@@ -10,13 +10,15 @@ import { detectSupportedImageMimeTypeFromFile, processImage } from "../image-pro
  * The read tool — sources v0 (2026-09): a Node port of pi's read semantics
  * for the learner's local files. The flow is learner-owned: he pastes file
  * paths into the chat, the agent reads on its own terms (nothing is
- * auto-injected). Unrestricted local reads are the user-decided v0 scope —
- * this is a personal study harness, not a multi-tenant service.
+ * auto-injected). Broad local reads remain the scope, except the shared
+ * sensitive-location/credential denials and optional folder boundary in fs-shared.ts; this is not a sandbox.
  *
  * Ported behaviors (mirroring pi's dist/core/tools/read.js):
  * - text files: utf-8, offset (1-indexed) / limit slicing, and the
  *   2000-line / 50KB truncation ceiling with actionable "use offset=N"
  *   continuation notices — a huge file never silently floods the context.
+ *   If even the first requested line exceeds the byte cap, return its
+ *   prefix, note the omitted remainder, and continue at the next line.
  * - image files (jpg/png/gif/webp/bmp): returned as native image content
  *   parts so the vision-capable model actually SEES them (teacher's
  *   glm-5.3-flash accepts image input per pi's zai catalog; tool-execute's
@@ -42,6 +44,23 @@ function formatSize(bytes: number): string {
 	return bytes >= 1024 ? `${(bytes / 1024).toFixed(1)}KB` : `${bytes}B`;
 }
 
+/** Truncate one line to at most `maxBytes` UTF-8 bytes without splitting code points. */
+function truncateUtf8Bytes(text: string, maxBytes: number): string {
+	if (Buffer.byteLength(text, "utf-8") <= maxBytes) return text;
+	let lo = 0;
+	let hi = Math.min(text.length, maxBytes);
+	while (lo < hi) {
+		const mid = (lo + hi + 1) >> 1;
+		if (Buffer.byteLength(text.slice(0, mid), "utf-8") <= maxBytes) lo = mid;
+		else hi = mid - 1;
+	}
+	if (lo > 0) {
+		const code = text.charCodeAt(lo - 1);
+		if (code >= 0xd800 && code <= 0xdbff) lo--;
+	}
+	return text.slice(0, lo);
+}
+
 /** Slice + truncate the text body, pi's continuation-notice style. */
 function readTextSlice(text: string, offset: number | undefined, limit: number | undefined): string {
 	const allLines = text.split("\n");
@@ -62,6 +81,12 @@ function readTextSlice(text: string, offset: number | undefined, limit: number |
 	if (Buffer.byteLength(selected.join("\n"), "utf-8") > MAX_BYTES) {
 		while (selected.length > 0 && Buffer.byteLength(selected.join("\n"), "utf-8") > MAX_BYTES) {
 			selected.pop();
+		}
+		if (selected.length === 0) {
+			const head = truncateUtf8Bytes(allLines[startLine]!, MAX_BYTES);
+			const nextOffset = startLine + 2;
+			const continuation = nextOffset <= totalLines ? ` Use offset=${nextOffset} to continue.` : "";
+			return `${head}\n\n[Showing line ${startLine + 1} of ${totalLines} (truncated at ${formatSize(MAX_BYTES)} limit; remainder of line omitted).${continuation}]`;
 		}
 		truncatedBy = "bytes";
 	}
@@ -95,7 +120,7 @@ export function createReadTool(model?: ReadModel): AgentTool<typeof readInput> {
 	return {
 		name: "read",
 		label: "read",
-		description: `Read the contents of a file. Supports text files and images (jpg, png, gif, webp, bmp). Images are sent as attachments. For text files, output is truncated to 2000 lines or 50.0KB (whichever is hit first). Use offset/limit for large files. When you need the full file, continue with offset until complete.`,
+		description: `Read the contents of a file. Supports text files and images (jpg, png, gif, webp, bmp). Images are sent as attachments. For text files, output is truncated to 2000 lines or 50.0KB (whichever is hit first). Use offset/limit for large files. When you need the full file, continue with offset until complete. File access settings and protected-location denials apply; use ls without a path to discover allowed folders when restricted.`,
 		parameters: readInput,
 		execute: serverExecute("read", readInput, async ({ path: rawPath, offset, limit }, { signal }): Promise<string | ImageFileResult> => {
 			const absolute = resolveSourcePath(rawPath);
