@@ -67,13 +67,7 @@ async function check(label,test){
 const back=()=>execFileSync("adb",["shell","input","keyevent","BACK"]);
 console.log("Android WebView",await js("[navigator.userAgent,innerWidth,innerHeight]"));
 console.log("Home",await js("document.body.innerText.slice(0,320)"));
-const tests={
- fullscreen:".lh-settings-dialog{width:100vw!important;height:100dvh!important;max-width:100vw!important;max-height:100dvh!important;border-radius:0!important}",
- hidden:"body:has(.lh-settings-dialog)>*:not([data-interaction-layer]){visibility:hidden!important}",
- paint:".lh-settings-dialog{contain:strict!important;transform:translateZ(0)!important}.lh-settings-content{contain:paint!important}",
- one:"[data-testid=settings-backdrop]{background:var(--background)!important}.lh-settings-nav{display:flex!important;flex-direction:row!important;overflow-x:auto!important;max-height:76px!important;flex-shrink:0!important}",
- disable:"[data-testid=settings-backdrop]{background:var(--background)!important}*{transition:none!important;animation:none!important;transform:none!important;filter:none!important;backdrop-filter:none!important}",
-};
+const tests={cold:"",reload:""};
 let successes=0;
 for(const [name,css] of Object.entries(tests)){
  try{
@@ -94,6 +88,9 @@ for(const [name,css] of Object.entries(tests)){
  for(const section of sections){
  await tap(tid(section));
  if(!await js(q(tid(section))+".getAttribute('aria-current')==='true'"))throw Error(section);
+ await wait(q(tid('settings-content'))+".innerText.length>5");
+ if(await js(q(tid("settings-error"))+"!==null"))throw Error("settings error");
+ if(section==="settings-nav-general")await wait(q(tid("backup-create")));
  console.log('PASS',section);
  }
  }
@@ -104,4 +101,4 @@ for(const [name,css] of Object.entries(tests)){
  try{await js("setTimeout(()=>location.reload(),100);true")}catch{}
  await sleep(4100)
 }
-ws.close();if(!successes)process.exitCode=1;
+ws.close();if(successes!==2)process.exitCode=1;
