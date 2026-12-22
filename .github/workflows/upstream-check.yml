@@ -1,11 +1,11 @@
-name: Review dependency metadata
+name: Refresh Android dependency locks
 on:
   push:
     branches: [prepare-android-093]
 permissions:
-  contents: read
+  contents: write
 jobs:
-  audit:
+  locks:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -15,13 +15,27 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: "26"
-      - name: Summarize public dependency advisories without installing anything
+      - name: Resolve compatible locked versions without package scripts
         run: |
-          for dir in . plugins/*; do
-            test -f "$dir/package-lock.json" || continue
-            echo "Manifest $dir"
-            (cd "$dir"; npm audit --omit=dev --ignore-scripts --json > "$RUNNER_TEMP/audit.json" || test $? = 1)
-            jq -r '.metadata.vulnerabilities, (.vulnerabilities | to_entries[] | select(.value.severity=="critical" or .value.severity=="high") | [.key,.value.severity,.value.isDirect,.value.fixAvailable] | @json)' "$RUNNER_TEMP/audit.json"
+          set -eu
+          for dir in . plugins/rich-code-blocks; do
+            (
+              cd "$dir"
+              npm audit fix --package-lock-only --ignore-scripts --no-fund || test $? = 1
+              npm audit --omit=dev --ignore-scripts --json > "$RUNNER_TEMP/remaining.json" || test $? = 1
+              jq -c '.metadata.vulnerabilities, (.vulnerabilities | to_entries[] | [.key,.value.severity,.value.fixAvailable])' "$RUNNER_TEMP/remaining.json"
+              git add -- package-lock.json
+            )
           done
-          npm audit --ignore-scripts --json > "$RUNNER_TEMP/all.json" || test $? = 1
-          jq -r '.vulnerabilities | to_entries[] | select(.value.severity=="critical") | [.key,.value.severity,.value.isDirect,.value.fixAvailable] | @json' "$RUNNER_TEMP/all.json"
+          git diff --cached --stat
+          git diff --cached | grep -E '^[-+] *"(version|node_modules/)' | head -120 || true
+          git diff --exit-code -- ':(glob)**/package.json'
+      - name: Stage lockfiles only on an isolated branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          git diff --cached --quiet && exit 0
+          git -c user.name="Android maintenance" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m 'Refresh compatible package locks without changing requested ranges' -- package-lock.json plugins/rich-code-blocks/package-lock.json
+          git show --oneline --stat -1
+          git -c credential.helper='!gh auth git-credential' push https://github.com/ndrewA/learnharness-android.git HEAD:refs/heads/android-093-locks
