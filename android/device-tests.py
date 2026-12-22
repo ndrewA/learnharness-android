@@ -77,7 +77,7 @@ def test():
     shell("logcat","-c")
     sweep = subprocess.run(["node", "android/sweep.mjs"], timeout=300)
     def diagnostics():
-        print("\n".join(line[:300] for line in shell("logcat","-d").splitlines() if any(k in line for k in ["FATAL","crash","CONSOLE","SIGSEGV","lowmemory","renderer","Fatal signal","chromium: [ERROR"]))[-3300:])
+        print("\n".join(line[:300] for line in shell("logcat","-d").splitlines() if "crashpad" not in line and any(k in line for k in ["#00","FATAL","crash","CONSOLE","SIGSEGV","lowmemory","renderer","Fatal signal","chromium: [ERROR"]))[-3300:])
         shell("logcat","-c")
     diagnostics()
     shell("am", "force-stop", app)
