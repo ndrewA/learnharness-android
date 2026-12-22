@@ -75,6 +75,8 @@ def test():
     assert pid.isdigit(), pid
     adb("forward", "tcp:9222", "localabstract:webview_devtools_remote_" + pid)
     sweep = subprocess.run(["node", "android/sweep.mjs"], timeout=300)
+    if sweep.returncode:
+        print("\n".join(line[:300] for line in shell("logcat", "-d", "-t", "1000").splitlines() if any(k in line for k in ["AndroidRuntime", "FATAL", "crash", "Finishing", "onBackInvoked", "WindowManager: WIN DEATH"]))[-2000:])
     shell("am", "force-stop", app)
     shell("am", "start", "-n", app+"/.MainActivity")
     tap(paperclip())

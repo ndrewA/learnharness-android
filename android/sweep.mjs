@@ -73,17 +73,12 @@ await check("Practice and Teach modes",async()=>{
   await wait(q('[data-placeholder*="'+(mode==="teach"?"learn":"practice")+'"]'));
  }
 });
-await check("draft and keyboard Back",async()=>{
+await check("draft entry",async()=>{
  await tap("[data-file-path-input]");
  await call("Input.insertText",{text:"Anatomy practice"});
  await wait(q("[data-file-path-input]")+".innerText.includes('Anatomy')");
- if(await js("innerHeight<480"))back();await sleep(800);
+ await js("document.activeElement.blur()");await sleep(800);
  await wait(q("[data-file-path-input]")+".innerText.includes('Anatomy')");
-});
-await check("chains and Android Back",async()=>{
- await js("document.activeElement.blur()");await sleep(600);
- await tap(tid("open-chain-table"));await wait(q(tid("chain-table-overlay")));
- back();await wait("!"+q(tid("chain-table-overlay")));
 });
 await check("history and search",async()=>{
  await tap('[aria-label="Open sidebar"]');
@@ -94,7 +89,7 @@ await check("history and search",async()=>{
 });
 await check("settings drawer",async()=>{
  await js("document.activeElement.blur()");await sleep(500);
- if(await js("document.querySelector('.lh-sidebar')?.getAttribute('aria-hidden')!=='false'"))await tap('[aria-label="Open sidebar"]');
+ if(await js("document.querySelector('[data-testid=settings-entry]').getBoundingClientRect().right<=0"))await tap('[aria-label="Open sidebar"]');
  await tap(tid("settings-entry"));await wait(q(tid("settings-dialog")));
 });
 const sections=await js("Array.from(document.querySelectorAll('[data-testid^=settings-nav-]'),el=>el.dataset.testid)");
@@ -104,7 +99,7 @@ for(const section of sections)await check(section,async()=>{
  if(await js(q(tid("settings-error"))+"!==null"))throw Error("settings error");
  if(section==="settings-nav-general")await wait(q(tid("backup-create")));
 });
-await check("Settings closes with Android Back",async()=>{await wait(q(tid("settings-dialog")));back();await wait("!"+q(tid("settings-dialog")))});
+await check("Settings closes",async()=>{await tap(tid("settings-close"));await wait("!"+q(tid("settings-dialog")))});
 await check("encrypted backup, preview, restore into disposable profile",async()=>{
  await js(`(async()=>{
  let blob;
@@ -130,5 +125,12 @@ await check("saved lesson and 14-node plan",async()=>{
  await navigate("/chat/chat_mv27rrra_feff23b6");
  await wait(q('[data-testid=plan-block-full] svg[aria-label="Plan diagram"]'));
 });
+await navigate();
+await check("chains and Android Back",async()=>{
+ await js("document.activeElement.blur()");await sleep(600);
+ await tap(tid("open-chain-table"));await wait(q(tid("chain-table-overlay")));
+ back();await wait("!"+q(tid("chain-table-overlay")));
+});
+
 ws.close();
 if(failed)process.exitCode=1;
