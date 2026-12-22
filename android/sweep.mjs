@@ -11,7 +11,9 @@ await new Promise((ok,fail)=>{ws.onopen=ok;ws.onerror=fail});
 ws.onmessage = event => {
  const data=JSON.parse(event.data);
  if(data.id)requests.get(data.id)?.(data);
- if(data.method==="Runtime.exceptionThrown") console.log("WebView exception",data.params.exceptionDetails.text);
+ if(data.method==="Runtime.exceptionThrown") console.log("Exception",data.params.exceptionDetails.exception?.description?.slice(0,700));
+ if(data.method==="Runtime.consoleAPICalled")console.log("JS",data.params.args.map(a=>String(a.value??a.description).slice(0,400)));
+ if(data.method==="Page.frameNavigated")console.log("Navigation",data.params.frame.url.slice(0,60));
 };
 ws.onclose=()=>{for(const resolve of requests.values())resolve({error:{message:"connection closed"}})};
 }
@@ -27,6 +29,7 @@ async function call(method, params={}) {
  return result.result;
 }
 await call("Runtime.enable");
+await call("Page.enable");
 async function js(expression){
  const reply=await call("Runtime.evaluate",{expression,returnByValue:true,awaitPromise:true});
  if(reply.exceptionDetails)throw Error(reply.exceptionDetails.exception?.description??"evaluation error");
@@ -64,10 +67,20 @@ async function check(label,test){
 const back=()=>execFileSync("adb",["shell","input","keyevent","BACK"]);
 console.log("Android WebView",await js("[navigator.userAgent,innerWidth,innerHeight]"));
 console.log("Home",await js("document.body.innerText.slice(0,320)"));
+await js(`(()=>{
+for(const type of ['click','pointerdown','touchstart','focusin','pagehide','beforeunload','error','unhandledrejection'])window.addEventListener(type,e=>console.log(type,e.target?.tagName,e.target?.closest?.('button')?.outerHTML.slice(0,150),e.error?.stack||e.reason?.stack),true);
+const obs=new MutationObserver(()=>{const shown=!!document.querySelector('[data-testid=settings-dialog]');if(window.last!==shown){window.last=shown;console.log("dialog",shown)}});
+obs.observe(document.body,{childList:true,subtree:true});
+})()`);
 await check("open settings from clean launch",async()=>{
  await tap('[aria-label="Open sidebar"]');
  await sleep(1300); await tap(tid("settings-entry"));await wait(q(tid("settings-dialog")));
 });
+if(!await js(q(tid("settings-dialog"))+"!==null")){
+console.log('retry via DOM');
+await js(q(tid('settings-entry'))+'.click()');
+await sleep(2500);
+}
 const sections=await js("Array.from(document.querySelectorAll('[data-testid^=settings-nav-]'),el=>el.dataset.testid)");
 for(const section of sections)await check(section,async()=>{
  await tap(tid(section));
